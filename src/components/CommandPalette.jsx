@@ -61,7 +61,7 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
         const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
         const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', nextTheme);
-        localStorage.setItem('theme', nextTheme);
+        localStorage.setItem('webtools-theme', nextTheme);
         window.dispatchEvent(new CustomEvent('webtools-theme-change', { detail: nextTheme }));
       }
     },
@@ -85,7 +85,7 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
         if (onEnterClockMode) {
           onEnterClockMode();
         } else {
-          localStorage.setItem('isClockMode', 'true');
+          localStorage.setItem('webtools-clock-mode', 'true');
         }
       }
     }

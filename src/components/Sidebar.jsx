@@ -18,13 +18,13 @@ import './Sidebar.css';
 
 export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, showDiagnostics, onToggleDiagnostics }) {
   const [isShaking, setIsShaking] = useState(false);
-  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'dark');
+  const [theme, setTheme] = useState(() => localStorage.getItem('webtools-theme') || 'dark');
   const navRef = useRef(null);
   const [canScrollDown, setCanScrollDown] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('theme', theme);
+    localStorage.setItem('webtools-theme', theme);
   }, [theme]);
 
   useEffect(() => {

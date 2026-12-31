@@ -82,7 +82,7 @@ function App() {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [isClockMode, setIsClockMode] = useState(() => localStorage.getItem('isClockMode') === 'true');
+  const [isClockMode, setIsClockMode] = useState(() => localStorage.getItem('webtools-clock-mode') === 'true');
   const [globalToast, setGlobalToast] = useState(null);
   const [isToastClosing, setIsToastClosing] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -103,7 +103,7 @@ function App() {
 
   // Persist clock mode
   useEffect(() => {
-    localStorage.setItem('isClockMode', String(isClockMode));
+    localStorage.setItem('webtools-clock-mode', String(isClockMode));
   }, [isClockMode]);
 
   // Clear global toast after 3 seconds with exit animation

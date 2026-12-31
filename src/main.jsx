@@ -8,17 +8,26 @@ import './pwa'
 // Auto-recover from stale dynamic module chunk fetches after new deployments
 const recoverFromStaleChunk = async () => {
   const now = Date.now();
-  const lastReload = parseInt(sessionStorage.getItem('last_auto_chunk_reload') || '0', 10);
+  const lastReload = parseInt(sessionStorage.getItem('webtools-last-auto-chunk-reload') || '0', 10);
   if (now - lastReload > 30000) {
-    sessionStorage.setItem('last_auto_chunk_reload', String(now));
+    sessionStorage.setItem('webtools-last-auto-chunk-reload', String(now));
     try {
+      const appScope = new URL(import.meta.env.BASE_URL, window.location.origin).href;
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map(r => r.unregister().catch(() => {})));
+        await Promise.all(
+          regs
+            .filter(r => r.scope.startsWith(appScope))
+            .map(r => r.unregister().catch(() => {}))
+        );
       }
       if (window.caches) {
         const keys = await caches.keys();
-        await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
+        await Promise.all(
+          keys
+            .filter(k => k.includes(import.meta.env.BASE_URL) || k.toLowerCase().includes('webtools'))
+            .map(k => caches.delete(k).catch(() => {}))
+        );
       }
     } catch (err) {
       void err;

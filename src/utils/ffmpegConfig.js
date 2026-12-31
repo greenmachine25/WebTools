@@ -1,14 +1,28 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { toBlobURL } from '@ffmpeg/util';
+
+const FFMPEG_CORE_CDN_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
+
+let cachedLoadConfigPromise = null;
 
 /**
- * Returns the standardized core and wasm URLs for FFmpeg in WebTools.
+ * Resolves and caches same-origin Blob URLs for @ffmpeg/core from jsDelivr CDN
+ * so the 30+ MiB wasm binary stays off Cloudflare Workers Static Assets (25 MiB limit)
+ * and is only downloaded once per browser session.
  */
-export function getFfmpegLoadConfig() {
-  const baseURL = `${import.meta.env.BASE_URL}ffmpeg`;
-  return {
-    coreURL: `${baseURL}/ffmpeg-core.js?v=2`,
-    wasmURL: `${baseURL}/ffmpeg-core.wasm?v=2`,
-  };
+export async function getFfmpegLoadConfig() {
+  if (!cachedLoadConfigPromise) {
+    cachedLoadConfigPromise = Promise.all([
+      toBlobURL(`${FFMPEG_CORE_CDN_BASE}/ffmpeg-core.js`, 'text/javascript'),
+      toBlobURL(`${FFMPEG_CORE_CDN_BASE}/ffmpeg-core.wasm`, 'application/wasm'),
+    ])
+      .then(([coreURL, wasmURL]) => ({ coreURL, wasmURL }))
+      .catch((err) => {
+        cachedLoadConfigPromise = null;
+        throw err;
+      });
+  }
+  return cachedLoadConfigPromise;
 }
 
 /**
@@ -17,6 +31,7 @@ export function getFfmpegLoadConfig() {
  * @returns {Promise<FFmpeg>}
  */
 export async function initializeFfmpeg(instance = new FFmpeg()) {
-  await instance.load(getFfmpegLoadConfig());
+  const config = await getFfmpegLoadConfig();
+  await instance.load(config);
   return instance;
 }
