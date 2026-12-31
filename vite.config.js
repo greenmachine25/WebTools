@@ -25,7 +25,7 @@ const SECURITY_HEADERS = {
 }
 
 export default defineConfig({
-  base: '/webtools/',
+  base: '/',
   server: {
     headers: SECURITY_HEADERS
   },
