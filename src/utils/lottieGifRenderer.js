@@ -74,8 +74,12 @@ export async function renderLottieToGif({
       blendCtx = blendCanvas.getContext('2d');
     }
 
+    const workerCount = typeof navigator !== 'undefined' && navigator.hardwareConcurrency
+      ? Math.max(2, Math.min(8, navigator.hardwareConcurrency - 1))
+      : 2;
+
     const gifOptions = {
-      workers: 2,
+      workers: workerCount,
       quality,
       width: canvas.width,
       height: canvas.height,

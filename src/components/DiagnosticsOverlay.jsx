@@ -61,6 +61,8 @@ export default function DiagnosticsOverlay({ isVisible = true, isClosing = false
 
   const cores = navigator.hardwareConcurrency || 'Unknown';
   const ram = navigator.deviceMemory ? `${navigator.deviceMemory}GB+` : 'Unknown';
+  const hasWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const hasMtWasm = typeof SharedArrayBuffer !== 'undefined' && window.crossOriginIsolated === true;
 
   return (
     <div style={{
@@ -112,6 +114,20 @@ export default function DiagnosticsOverlay({ isVisible = true, isClosing = false
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <span style={{ color: '#aaaaaa', fontSize: '0.7rem', textTransform: 'uppercase' }}>RAM Base</span>
           <span style={{ fontWeight: 'bold' }}>{ram}</span>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <span style={{ color: '#aaaaaa', fontSize: '0.7rem', textTransform: 'uppercase' }}>WebGPU</span>
+          <span style={{ fontWeight: 'bold', color: hasWebGPU ? '#52c41a' : '#aaaaaa' }}>
+            {hasWebGPU ? 'Ready' : 'CPU'}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <span style={{ color: '#aaaaaa', fontSize: '0.7rem', textTransform: 'uppercase' }}>MT WASM</span>
+          <span style={{ fontWeight: 'bold', color: hasMtWasm ? '#52c41a' : '#faad14' }}>
+            {hasMtWasm ? 'Multi' : 'Single'}
+          </span>
         </div>
       </div>
     </div>

@@ -1,9 +1,14 @@
 import { pipeline, env, RawImage } from '@huggingface/transformers';
 
-// Configure environment
+// Configure environment for offline model caching and hardware-aware WASM threading
 env.allowLocalModels = false;
-env.backends.onnx.wasm.numThreads = navigator.hardwareConcurrency
-    ? Math.max(1, Math.min(4, navigator.hardwareConcurrency - 1))
+env.useBrowserCache = true;
+const canUseWasmThreads =
+    typeof SharedArrayBuffer !== 'undefined' &&
+    typeof self !== 'undefined' &&
+    self.crossOriginIsolated === true;
+env.backends.onnx.wasm.numThreads = canUseWasmThreads && navigator.hardwareConcurrency
+    ? Math.max(1, Math.min(8, navigator.hardwareConcurrency - 1))
     : 1;
 
 export const UPSCALER_MODELS = {
@@ -52,7 +57,8 @@ class PipelineSingleton {
         }
 
         if (this.instance === null) {
-            if (forceWasm) {
+            const hasWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
+            if (forceWasm || !hasWebGPU) {
                 this.instance = await pipeline(this.task, modelId, {
                     progress_callback,
                     device: 'wasm',

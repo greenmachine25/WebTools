@@ -30,9 +30,11 @@ export default function BackgroundRemoverSlot({ slot }) {
     addJob({ id: myJobId, title: 'Removing Background', type: 'bg-remove' });
 
     try {
+      const hasWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
       const config = {
         publicPath: 'https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/',
-        device: "gpu",
+        device: hasWebGPU ? 'gpu' : 'cpu',
+        proxyToWorker: true,
         model: modelVariant,
         progress: (key, current, total) => {
           if (total > 0) {
@@ -42,12 +44,16 @@ export default function BackgroundRemoverSlot({ slot }) {
       };
 
       let imageBlob;
-      try {
+      if (hasWebGPU) {
+        try {
+          imageBlob = await removeBackground(imageFile, config);
+        } catch (gpuErr) {
+          console.warn("GPU background removal failed, retrying with CPU...", gpuErr);
+          updateJob(myJobId, { log: "Retrying with CPU mode..." });
+          imageBlob = await removeBackground(imageFile, { ...config, device: "cpu" });
+        }
+      } else {
         imageBlob = await removeBackground(imageFile, config);
-      } catch (gpuErr) {
-        console.warn("GPU background removal failed, retrying with CPU...", gpuErr);
-        updateJob(myJobId, { log: "Retrying with CPU mode..." });
-        imageBlob = await removeBackground(imageFile, { ...config, device: "cpu" });
       }
 
       const rUrl = URL.createObjectURL(imageBlob);

@@ -23,9 +23,10 @@ const recoverFromStaleChunk = async () => {
       }
       if (window.caches) {
         const keys = await caches.keys();
+        // Only clear Workbox precache caches on chunk mismatch so offline FFmpeg/AI model caches stay intact
         await Promise.all(
           keys
-            .filter(k => k.includes(import.meta.env.BASE_URL) || k.toLowerCase().includes('webtools'))
+            .filter(k => k.startsWith('workbox-precache'))
             .map(k => caches.delete(k).catch(() => {}))
         );
       }
