@@ -146,9 +146,9 @@ export function resolveUrl(relativeUrl, baseUrl) {
 
 // Sample websites for quick testing
 export const SAMPLE_SITES = [
-  { name: 'Gemini', url: 'https://gemini.google/about/' },
-  { name: 'Googlebook', url: 'https://googlebook.com' },
-  { name: 'Android', url: 'https://www.android.com/' }
+  { name: 'GitHub', url: 'https://github.com' },
+  { name: 'Stripe', url: 'https://stripe.com' },
+  { name: 'Vite', url: 'https://vite.dev/' }
 ];
 
 /**
