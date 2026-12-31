@@ -16,11 +16,9 @@ const DEFAULT_HOVER_ANIMATIONS = {
 };
 
 const DEFAULT_GRAD_STOPS = [
-  { color: '#4285F4', position: 0 },
-  { color: '#4285F4', position: 0.35 },
-  { color: '#EA4335', position: 0.65 },
-  { color: '#FBBC04', position: 0.82 },
-  { color: '#34A853', position: 1.0 }
+  { color: '#0e7490', position: 0 },
+  { color: '#12a5d1', position: 0.5 },
+  { color: '#40E0D0', position: 1.0 }
 ];
 
 const DEFAULT_ICON_SVG = `<svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24" style="color: white;">

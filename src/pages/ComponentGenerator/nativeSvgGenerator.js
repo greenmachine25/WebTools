@@ -71,7 +71,7 @@ export async function generateNativeSvg({
 
   // Outer Glow behind card
   if (hoverAnimations.outerGlow) {
-    const glowCol = sortedStops.length > 0 ? sortedStops[0].color : '#4285F4';
+    const glowCol = sortedStops.length > 0 ? sortedStops[0].color : '#12a5d1';
     svgStr += `<rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="${glowCol}" filter="url(#outerGlowFilter)" opacity="0.85" />`;
   }
 
