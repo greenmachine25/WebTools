@@ -27,6 +27,7 @@ const escapeHtml = (str) =>
 
 const BLOCKED_SVG_TAGS = new Set([
   'script',
+  'style',
   'foreignobject',
   'iframe',
   'object',
@@ -41,6 +42,8 @@ const BLOCKED_SVG_TAGS = new Set([
   'animatetransform',
   'animatemotion'
 ]);
+
+const EXTERNAL_REF_SVG_TAGS = new Set(['use', 'image', 'feimage']);
 
 const sanitizePreviewSvg = (svgStr) => {
   const raw = String(svgStr || '').trim();
@@ -62,9 +65,10 @@ const sanitizePreviewSvg = (svgStr) => {
         const val = (attr.value || '').replace(/[\x00-\x20]+/g, '').toLowerCase();
         if (
           name.startsWith('on') ||
+          ((name === 'href' || name === 'xlink:href') && EXTERNAL_REF_SVG_TAGS.has(tag) && !val.startsWith('#')) ||
           ((name === 'href' || name === 'xlink:href' || name === 'src' || name === 'action' || name === 'formaction') &&
             (val.startsWith('javascript:') || val.startsWith('vbscript:') || val.startsWith('data:'))) ||
-          (name === 'style' && /expression\s*\(|javascript\s*:|vbscript\s*:|-moz-binding/i.test(val))
+          (name === 'style' && /expression\s*\(|javascript\s*:|vbscript\s*:|-moz-binding|url\s*\(/i.test(val))
         ) {
           el.removeAttribute(attr.name);
         }

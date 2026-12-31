@@ -9,36 +9,39 @@ import {
   ArrowRightIcon
 } from '@heroicons/react/24/outline';
 import { getAllTools, searchTools } from '../config/navigation';
+import { safeGetJson, safeSetStorage } from '../utils/storage';
 import './CommandPalette.css';
 
 export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMode }) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [isClosing, setIsClosing] = useState(false);
+  const [closingAction, setClosingAction] = useState(null); // null | { afterClose?: Function }
+  const isClosing = closingAction !== null;
   const inputRef = useRef(null);
   const resultsRef = useRef(null);
   const navigate = useNavigate();
 
   const handleClose = useCallback((afterClose) => {
-    setIsClosing(true);
-    setTimeout(() => {
-      setIsClosing(false);
+    setClosingAction(prev => (prev ? prev : { afterClose }));
+  }, []);
+
+  useEffect(() => {
+    if (!closingAction) return;
+    const timer = setTimeout(() => {
+      const afterClose = closingAction.afterClose;
+      setClosingAction(null);
       setQuery('');
       setSelectedIndex(0);
       onClose();
       if (typeof afterClose === 'function') afterClose();
     }, 150);
-  }, [onClose]);
+    return () => clearTimeout(timer);
+  }, [closingAction, onClose]);
 
   // Load recently visited tools from localStorage when open
   const recentToolPaths = useMemo(() => {
     if (!isOpen) return [];
-    try {
-      const saved = localStorage.getItem('webtools-recent');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
+    return safeGetJson('webtools-recent', [], Array.isArray);
   }, [isOpen]);
 
   const allTools = useMemo(() => getAllTools(), []);
@@ -61,7 +64,7 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
         const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
         const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', nextTheme);
-        localStorage.setItem('webtools-theme', nextTheme);
+        safeSetStorage('webtools-theme', nextTheme);
         window.dispatchEvent(new CustomEvent('webtools-theme-change', { detail: nextTheme }));
       }
     },
@@ -85,7 +88,7 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
         if (onEnterClockMode) {
           onEnterClockMode();
         } else {
-          localStorage.setItem('webtools-clock-mode', 'true');
+          safeSetStorage('webtools-clock-mode', 'true');
         }
       }
     }
@@ -110,9 +113,9 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
     return [...matchedActions, ...matchedTools];
   }, [query, allTools, recentTools, systemActions]);
 
-  // Global Ctrl+K / Cmd+K listener
+  // Global Ctrl+K / Cmd+K and Escape listener while open
   useEffect(() => {
-    const handleKeyDown = (e) => {
+    const handleGlobalKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (isOpen) {
@@ -122,10 +125,13 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
           setSelectedIndex(0);
           onOpen();
         }
+      } else if (isOpen && e.key === 'Escape') {
+        e.preventDefault();
+        handleClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [isOpen, handleClose, onOpen]);
 
   // Focus input on open
@@ -165,7 +171,7 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
     }
   }, [selectedIndex]);
 
-  const handleSelectItem = (item) => {
+  const handleSelectItem = useCallback((item) => {
     handleClose(() => {
       if (item.type === 'action' && item.action) {
         item.action();
@@ -173,7 +179,7 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
         navigate(item.to);
       }
     });
-  };
+  }, [handleClose, navigate]);
 
   if (!isOpen) return null;
 
@@ -185,6 +191,9 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
       onClick={() => handleClose()}
     >
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-label="Quick Launcher Command Palette"
         className={`command-palette-modal ${isClosing ? 'animate-pop-out' : 'animate-pop-in'}`}
         onClick={e => e.stopPropagation()}
         onKeyDown={handleKeyDown}
@@ -194,6 +203,7 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
           <input
             ref={inputRef}
             type="text"
+            aria-label="Search tools and actions"
             className="command-palette-input"
             placeholder="Search tools, actions, or type keywords (e.g. crop, 50mb, pdf, svg)..."
             value={query}
@@ -204,6 +214,8 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
           />
           {query ? (
             <button 
+              type="button"
+              aria-label="Clear search query"
               onClick={() => {
                 setQuery('');
                 setSelectedIndex(0);
@@ -217,7 +229,7 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
           )}
         </div>
 
-        <div className="command-palette-results" ref={resultsRef}>
+        <div className="command-palette-results" ref={resultsRef} role="listbox" aria-label="Matching tools and actions">
           {filteredItems.length === 0 ? (
             <div className="command-palette-empty">
               No matching tools or actions found for "{query}".
@@ -230,13 +242,15 @@ export default function CommandPalette({ isOpen, onClose, onOpen, onEnterClockMo
               const isSelected = idx === selectedIndex;
 
               return (
-                <div key={item.id || item.to || idx}>
+                <div key={`${item.group}-${item.id || item.to || idx}`}>
                   {showGroupHeader && (
                     <div className="command-palette-group-label">
                       {item.group}
                     </div>
                   )}
                   <div
+                    role="option"
+                    aria-selected={isSelected}
                     className={`command-palette-item ${isSelected ? 'selected' : ''}`}
                     onClick={() => handleSelectItem(item)}
                     onMouseEnter={() => setSelectedIndex(idx)}

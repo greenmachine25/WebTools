@@ -112,8 +112,10 @@ export default function Calculator() {
     <div className="calculator" tabIndex={0} onPaste={handlePaste} style={{ outline: 'none' }}>
       <div className="calc-display" style={{ position: 'relative' }}>
         <button 
+          type="button"
           onClick={handlePaste} 
           title="Paste number"
+          aria-label="Paste number from clipboard"
           style={{ 
             position: 'absolute', 
             top: '6px', 
@@ -139,27 +141,27 @@ export default function Calculator() {
         <div className="calc-main">{display}</div>
       </div>
       <div className="calc-buttons">
-        <button className="calc-btn btn-secondary" onClick={handleClear}>C</button>
-        <button className="calc-btn btn-secondary" onClick={() => handleOp('/')}>÷</button>
-        <button className="calc-btn btn-secondary" onClick={() => handleOp('*')}>×</button>
-        <button className="calc-btn btn-secondary" onClick={() => handleOp('-')}>-</button>
+        <button type="button" className="calc-btn btn-secondary" onClick={handleClear}>C</button>
+        <button type="button" className="calc-btn btn-secondary" onClick={() => handleOp('/')}>÷</button>
+        <button type="button" className="calc-btn btn-secondary" onClick={() => handleOp('*')}>×</button>
+        <button type="button" className="calc-btn btn-secondary" onClick={() => handleOp('-')}>-</button>
         
-        <button className="calc-btn" onClick={() => handleNum('7')}>7</button>
-        <button className="calc-btn" onClick={() => handleNum('8')}>8</button>
-        <button className="calc-btn" onClick={() => handleNum('9')}>9</button>
-        <button className="calc-btn btn-secondary" style={{ gridRow: 'span 2' }} onClick={() => handleOp('+')}>+</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('7')}>7</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('8')}>8</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('9')}>9</button>
+        <button type="button" className="calc-btn btn-secondary" style={{ gridRow: 'span 2' }} onClick={() => handleOp('+')}>+</button>
         
-        <button className="calc-btn" onClick={() => handleNum('4')}>4</button>
-        <button className="calc-btn" onClick={() => handleNum('5')}>5</button>
-        <button className="calc-btn" onClick={() => handleNum('6')}>6</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('4')}>4</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('5')}>5</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('6')}>6</button>
         
-        <button className="calc-btn" onClick={() => handleNum('1')}>1</button>
-        <button className="calc-btn" onClick={() => handleNum('2')}>2</button>
-        <button className="calc-btn" onClick={() => handleNum('3')}>3</button>
-        <button className="calc-btn btn-primary" style={{ gridRow: 'span 2' }} onClick={handleEqual}>=</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('1')}>1</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('2')}>2</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('3')}>3</button>
+        <button type="button" className="calc-btn btn-primary" style={{ gridRow: 'span 2' }} onClick={handleEqual}>=</button>
         
-        <button className="calc-btn" style={{ gridColumn: 'span 2' }} onClick={() => handleNum('0')}>0</button>
-        <button className="calc-btn" onClick={() => handleNum('.')}>.</button>
+        <button type="button" className="calc-btn" style={{ gridColumn: 'span 2' }} onClick={() => handleNum('0')}>0</button>
+        <button type="button" className="calc-btn" onClick={() => handleNum('.')}>.</button>
       </div>
     </div>
   );

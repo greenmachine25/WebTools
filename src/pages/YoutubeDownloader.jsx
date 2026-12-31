@@ -111,13 +111,18 @@ export default function YoutubeDownloader() {
     };
   }, []);
 
+  const completedUrlRef = useRef(completedUrl);
+  useEffect(() => {
+    completedUrlRef.current = completedUrl;
+  }, [completedUrl]);
+
   const updateCompletedUrl = (nextUrl) => {
-    setCompletedUrl((prev) => {
-      if (prev && prev !== nextUrl) {
-        URL.revokeObjectURL(prev);
-      }
-      return nextUrl;
-    });
+    const prev = completedUrlRef.current;
+    if (prev && prev !== nextUrl && prev.startsWith('blob:')) {
+      URL.revokeObjectURL(prev);
+    }
+    completedUrlRef.current = nextUrl;
+    setCompletedUrl(nextUrl);
   };
 
   const clearCompletedResult = () => {
@@ -327,6 +332,7 @@ export default function YoutubeDownloader() {
 
         setProgressPercent(100);
         const objUrl = URL.createObjectURL(finalBlob);
+        const jobResultUrl = URL.createObjectURL(finalBlob);
         const fileObj = new File([finalBlob], finalDownloadName, { type: finalBlob.type });
 
         setCompletedFile(fileObj);
@@ -338,7 +344,7 @@ export default function YoutubeDownloader() {
           status: 'success',
           progress: 100,
           log: 'Audio ready!',
-          resultUrl: objUrl,
+          resultUrl: jobResultUrl,
           resultBlob: finalBlob,
           downloadName: finalDownloadName
         });
@@ -468,6 +474,7 @@ export default function YoutubeDownloader() {
       const finalDownloadName = `${safeTitle}_${resLabel}${trimSuffix}.${finalOutputFormat}`;
 
       const objUrl = URL.createObjectURL(finalBlob);
+      const jobResultUrl = URL.createObjectURL(finalBlob);
       const fileObj = new File([finalBlob], finalDownloadName, { type: mimeType });
 
       setProgressPercent(100);
@@ -480,7 +487,7 @@ export default function YoutubeDownloader() {
         status: 'success',
         progress: 100,
         log: `Downloaded ${resLabel} (${formatBytes(finalBlob.size)})`,
-        resultUrl: objUrl,
+        resultUrl: jobResultUrl,
         resultBlob: finalBlob,
         downloadName: finalDownloadName
       });

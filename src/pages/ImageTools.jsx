@@ -52,6 +52,23 @@ export default function ImageTools() {
 
   const canvasRef = useRef(null);
   const loadedImgRef = useRef(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Revoke previous or final blob URL when replaced or on unmount
+  useEffect(() => {
+    return () => {
+      if (imageSrc && imageSrc.startsWith('blob:')) {
+        URL.revokeObjectURL(imageSrc);
+      }
+    };
+  }, [imageSrc]);
 
   // Load an image URL or File into memory and cache the image element
   const loadImageSource = useCallback((url, file = null) => {
@@ -59,16 +76,15 @@ export default function ImageTools() {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      if (!isMountedRef.current) {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        return;
+      }
       loadedImgRef.current = img;
       const nw = img.naturalWidth || img.width;
       const nh = img.naturalHeight || img.height;
       setImageFile(file);
-      setImageSrc(prev => {
-        if (prev && prev.startsWith('blob:') && prev !== url) {
-          URL.revokeObjectURL(prev);
-        }
-        return url;
-      });
+      setImageSrc(url);
       setNaturalWidth(nw);
       setNaturalHeight(nh);
       setWidth(nw);

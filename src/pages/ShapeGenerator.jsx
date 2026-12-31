@@ -2,67 +2,75 @@ import { useState, useEffect, useCallback } from 'react';
 import { RectangleGroupIcon, ArrowDownTrayIcon as Download, ClipboardDocumentIcon, CheckIcon as Check } from '@heroicons/react/24/solid';
 import GradientEditor from '../components/GradientEditor';
 import { downloadUrl, copyBlobToClipboard } from '../utils/downloadUtils';
+import { safeGetStorage, safeSetStorage, safeGetJson, safeSetJson } from '../utils/storage';
 import { renderShapeToTrimmedCanvas } from './ShapeGenerator/shapeCanvasUtils';
 import ShapePresetsBar from './ShapeGenerator/ShapePresetsBar';
 
+const DEFAULT_GRAD_STOPS = [
+  { color: '#ef4444', position: 0 },
+  { color: '#3b82f6', position: 1 }
+];
+
 export default function ShapeGenerator() {
   const [shapeWidth, setShapeWidth] = useState(() => {
-    const saved = localStorage.getItem('sg_shapeWidth');
-    return saved !== null ? Number(saved) : 800;
+    const saved = safeGetStorage('sg_shapeWidth');
+    const num = saved !== null ? Number(saved) : NaN;
+    return Number.isFinite(num) ? num : 800;
   });
   const [shapeHeight, setShapeHeight] = useState(() => {
-    const saved = localStorage.getItem('sg_shapeHeight');
-    return saved !== null ? Number(saved) : 30;
+    const saved = safeGetStorage('sg_shapeHeight');
+    const num = saved !== null ? Number(saved) : NaN;
+    return Number.isFinite(num) ? num : 30;
   });
   const [borderRadius, setBorderRadius] = useState(() => {
-    const saved = localStorage.getItem('sg_borderRadius');
-    return saved !== null ? Number(saved) : 64;
+    const saved = safeGetStorage('sg_borderRadius');
+    const num = saved !== null ? Number(saved) : NaN;
+    return Number.isFinite(num) ? num : 64;
   });
   const [blurRadius, setBlurRadius] = useState(() => {
-    const saved = localStorage.getItem('sg_blurRadius');
-    return saved !== null ? Number(saved) : 0;
+    const saved = safeGetStorage('sg_blurRadius');
+    const num = saved !== null ? Number(saved) : NaN;
+    return Number.isFinite(num) ? num : 0;
   });
   const [glowMode, setGlowMode] = useState(() => {
-    return localStorage.getItem('sg_glowMode') === 'true';
+    return safeGetStorage('sg_glowMode') === 'true';
   });
 
   const [tintMode, setTintMode] = useState(() => {
-    return localStorage.getItem('sg_tintMode') || 'gradient';
+    return safeGetStorage('sg_tintMode') || 'gradient';
   });
   const [solidColor, setSolidColor] = useState(() => {
-    return localStorage.getItem('sg_solidColor') || '#3b82f6';
+    return safeGetStorage('sg_solidColor') || '#3b82f6';
   });
   
   const [gradStops, setGradStops] = useState(() => {
-    const saved = localStorage.getItem('sg_gradStops');
-    return saved ? JSON.parse(saved) : [
-      { color: '#ef4444', position: 0 },
-      { color: '#3b82f6', position: 1 }
-    ];
+    return safeGetJson('sg_gradStops', DEFAULT_GRAD_STOPS, (v) => Array.isArray(v) && v.length >= 2);
   });
   const [gradDirection, setGradDirection] = useState(() => {
-    return localStorage.getItem('sg_gradDirection') || 'to-bottom-right';
+    return safeGetStorage('sg_gradDirection') || 'to-bottom-right';
   });
 
   const [savedPresets, setSavedPresets] = useState(() => {
-    const saved = localStorage.getItem('sg_savedPresets');
-    return saved ? JSON.parse(saved) : [];
+    return safeGetJson('sg_savedPresets', [], Array.isArray);
   });
 
   useEffect(() => {
-    localStorage.setItem('sg_shapeWidth', shapeWidth);
-    localStorage.setItem('sg_shapeHeight', shapeHeight);
-    localStorage.setItem('sg_borderRadius', borderRadius);
-    localStorage.setItem('sg_blurRadius', blurRadius);
-    localStorage.setItem('sg_glowMode', glowMode);
-    localStorage.setItem('sg_tintMode', tintMode);
-    localStorage.setItem('sg_solidColor', solidColor);
-    localStorage.setItem('sg_gradStops', JSON.stringify(gradStops));
-    localStorage.setItem('sg_gradDirection', gradDirection);
+    const timer = setTimeout(() => {
+      safeSetStorage('sg_shapeWidth', String(shapeWidth));
+      safeSetStorage('sg_shapeHeight', String(shapeHeight));
+      safeSetStorage('sg_borderRadius', String(borderRadius));
+      safeSetStorage('sg_blurRadius', String(blurRadius));
+      safeSetStorage('sg_glowMode', String(glowMode));
+      safeSetStorage('sg_tintMode', tintMode);
+      safeSetStorage('sg_solidColor', solidColor);
+      safeSetJson('sg_gradStops', gradStops);
+      safeSetStorage('sg_gradDirection', gradDirection);
+    }, 200);
+    return () => clearTimeout(timer);
   }, [shapeWidth, shapeHeight, borderRadius, blurRadius, glowMode, tintMode, solidColor, gradStops, gradDirection]);
 
   useEffect(() => {
-    localStorage.setItem('sg_savedPresets', JSON.stringify(savedPresets));
+    safeSetJson('sg_savedPresets', savedPresets);
   }, [savedPresets]);
 
   const [previewUrl, setPreviewUrl] = useState(null);

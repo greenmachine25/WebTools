@@ -45,6 +45,23 @@ export default function QrGenerator() {
   const qrRef = useRef(null);
   const qrCodeInstance = useRef(null);
   const logoInputRef = useRef(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Revoke rawLogoUrl whenever replaced or on unmount
+  useEffect(() => {
+    return () => {
+      if (rawLogoUrl && rawLogoUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(rawLogoUrl);
+      }
+    };
+  }, [rawLogoUrl]);
 
   const [prevNavLogo, setPrevNavLogo] = useState(location.state?.logoUrl);
   if (location.state?.logoUrl && location.state.logoUrl !== prevNavLogo) {
@@ -108,13 +125,11 @@ export default function QrGenerator() {
 
   const handleLogoFile = (file) => {
     if (!file) return;
-    if (rawLogoUrl && rawLogoUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(rawLogoUrl);
-    }
 
     if (file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
       const reader = new FileReader();
       reader.onload = (e) => {
+        if (!isMountedRef.current) return;
         const svgText = String(e.target.result || '');
         try {
           const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
@@ -122,7 +137,7 @@ export default function QrGenerator() {
           if (!svg || doc.querySelector('parsererror')) return;
           [svg, ...svg.querySelectorAll('*')].forEach((el) => {
             const tag = (el.tagName || el.nodeName || '').toLowerCase();
-            if (['script', 'foreignobject', 'iframe', 'object', 'embed', 'set', 'animate', 'animatetransform', 'animatemotion'].includes(tag)) {
+            if (['script', 'style', 'foreignobject', 'iframe', 'object', 'embed', 'set', 'animate', 'animatetransform', 'animatemotion'].includes(tag)) {
               el.remove();
               return;
             }

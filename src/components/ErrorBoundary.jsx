@@ -1,4 +1,7 @@
 import React from 'react';
+import { safeSessionGet, safeSessionSet } from '../utils/storage';
+
+const CHUNK_RELOAD_KEY = 'webtools-last-auto-chunk-reload';
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -19,26 +22,27 @@ export default class ErrorBoundary extends React.Component {
       errorMessage.includes('dynamically imported module') ||
       errorMessage.includes('loading chunk') ||
       errorMessage.includes('importing a module script failed') ||
-      errorMessage.includes('failed to fetch') ||
       errorMessage.includes('chunkloaderror');
 
     if (isChunkOrPwaError) {
       const now = Date.now();
-      const lastReload = parseInt(sessionStorage.getItem('webtools-last-auto-chunk-reload') || '0', 10);
+      const lastReload = parseInt(safeSessionGet(CHUNK_RELOAD_KEY, '0') || '0', 10);
       // Auto-recover once within 30 seconds to fetch fresh deployment chunks
-      if (now - lastReload > 30000) {
-        sessionStorage.setItem('webtools-last-auto-chunk-reload', String(now));
-        this.handleReset();
+      if (Number.isNaN(lastReload) || now - lastReload > 30000) {
+        this.handleReset(String(now));
       }
     }
   }
 
-  handleReset = async () => {
+  handleReset = async (preserveReloadTimestamp = null) => {
     try {
       for (const key of Object.keys(sessionStorage)) {
-        if (key.startsWith('webtools-') && key !== 'webtools-last-auto-chunk-reload') {
+        if (key.startsWith('webtools-') && key !== CHUNK_RELOAD_KEY) {
           sessionStorage.removeItem(key);
         }
+      }
+      if (preserveReloadTimestamp) {
+        safeSessionSet(CHUNK_RELOAD_KEY, preserveReloadTimestamp);
       }
       const appScope = new URL(import.meta.env.BASE_URL, window.location.origin).href;
       if ('serviceWorker' in navigator) {
@@ -67,15 +71,34 @@ export default class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
+      const isInline = Boolean(this.props.inline);
+      const containerStyle = isInline
+        ? {
+            minHeight: '50vh',
+            padding: '2rem',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontFamily: 'sans-serif',
+            color: '#f43f5e'
+          }
+        : {
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            background: '#0a0a0a', color: '#f43f5e', zIndex: 999999,
+            padding: '2rem', overflow: 'auto', fontFamily: 'sans-serif',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'
+          };
+
       return (
-        <div style={{ 
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
-          background: '#0a0a0a', color: '#f43f5e', zIndex: 999999, 
-          padding: '2rem', overflow: 'auto', fontFamily: 'sans-serif',
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'
-        }}>
+        <div
+          role="alertdialog"
+          aria-modal={!isInline}
+          aria-labelledby="error-boundary-title"
+          style={containerStyle}
+        >
           <div style={{ background: 'rgba(244, 63, 94, 0.1)', border: '1px solid #f43f5e', padding: '2rem', borderRadius: '12px', maxWidth: '600px', width: '100%', textAlign: 'center' }}>
-            <h2 style={{ color: '#ffffff', marginTop: 0 }}>Application Notice</h2>
+            <h2 id="error-boundary-title" style={{ color: '#ffffff', marginTop: 0 }}>Application Notice</h2>
             <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem' }}>
               An error or stale Service Worker cache issue was detected in {this.props.name || 'Component'}.
             </p>
@@ -89,13 +112,15 @@ export default class ErrorBoundary extends React.Component {
             </details>
             <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '1.5rem' }}>
               <button 
-                onClick={this.handleReset}
+                type="button"
+                onClick={() => this.handleReset()}
                 style={{ background: '#3b82f6', color: '#ffffff', border: 'none', padding: '0.75rem 1.5rem', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
               >
                 Reset Cache & Reload App
               </button>
               <button 
-                onClick={() => this.setState({ hasError: false, error: null })} 
+                type="button"
+                onClick={() => this.setState({ hasError: false, error: null, errorInfo: null })} 
                 style={{ background: 'rgba(255,255,255,0.1)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.2)', padding: '0.75rem 1.5rem', borderRadius: '6px', cursor: 'pointer' }}
               >
                 Dismiss & Retry

@@ -24,6 +24,22 @@ function sanitizeDownloadFilename(filename) {
   return cleaned.slice(0, 200) || 'download';
 }
 
+const SAFE_DATA_URI_RE = /^data:(image\/(png|jpe?g|gif|webp|bmp)|application\/(pdf|json|zip|octet-stream)|text\/(plain|csv)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+)(;|,)/i;
+
+function isSafeDownloadUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  // eslint-disable-next-line no-control-regex
+  const normalizedUrl = url.replace(/[\x00-\x20]+/g, '');
+  const lower = normalizedUrl.toLowerCase();
+  if (lower.startsWith('blob:') || lower.startsWith('https:') || lower.startsWith('http:')) {
+    return true;
+  }
+  if (lower.startsWith('data:')) {
+    return SAFE_DATA_URI_RE.test(normalizedUrl);
+  }
+  return false;
+}
+
 /**
  * Triggers a browser download for a given URL and filename, and saves to local history if not already saved.
  * @param {string} url 
@@ -31,16 +47,7 @@ function sanitizeDownloadFilename(filename) {
  * @param {object} [options] - Optional metadata ({ categoryLabel, skipHistory, jobId })
  */
 export function downloadUrl(url, filename, options = {}) {
-  if (!url || typeof url !== 'string') return;
-  // eslint-disable-next-line no-control-regex
-  const normalizedUrl = url.replace(/[\x00-\x20]+/g, '').toLowerCase();
-  if (
-    normalizedUrl.startsWith('javascript:') ||
-    normalizedUrl.startsWith('vbscript:') ||
-    normalizedUrl.startsWith('data:text/html')
-  ) {
-    return;
-  }
+  if (!isSafeDownloadUrl(url)) return;
   const safeFilename = sanitizeDownloadFilename(filename);
   const a = document.createElement('a');
   a.href = url;

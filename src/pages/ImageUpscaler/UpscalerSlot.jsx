@@ -135,15 +135,24 @@ export default function UpscalerSlot({ slot }) {
     workerRef.current = worker;
   }, [myJobId, previewUrl, updateJob]);
 
+  const isProcessingRef = useRef(isProcessing);
+  useEffect(() => {
+    isProcessingRef.current = isProcessing;
+  }, [isProcessing]);
+
   useEffect(() => {
     initWorker();
 
     return () => {
       if (workerRef.current) {
         workerRef.current.terminate();
+        workerRef.current = null;
+      }
+      if (isProcessingRef.current) {
+        removeJob(myJobId);
       }
     };
-  }, [initWorker]);
+  }, [initWorker, myJobId, removeJob]);
 
   const processImage = async () => {
     if (!imageFile || isProcessing) return;
@@ -181,9 +190,11 @@ export default function UpscalerSlot({ slot }) {
   return (
     <div className={`glass-panel controls animate-pop-in ${isClosing ? 'animate-pop-out' : ''}`} style={{ position: 'relative', marginBottom: '2rem' }}>
       <button
+        type="button"
         onClick={handleClose}
         style={{ position: 'absolute', top: '10px', right: '10px', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '50%', padding: '0.25rem', cursor: 'pointer', zIndex: 10 }}
         title="Close Slot"
+        aria-label="Close slot"
       >
         <XMark style={{ width: 20, height: 20, color: 'var(--text-secondary)' }} />
       </button>

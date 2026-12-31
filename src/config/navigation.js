@@ -15,7 +15,8 @@ import {
   ClockIcon,
   WindowIcon,
   Square3Stack3DIcon,
-  PlayCircleIcon
+  PlayCircleIcon,
+  DevicePhoneMobileIcon
 } from '@heroicons/react/24/solid';
 
 export const FEATURE_CATEGORIES = [
@@ -123,6 +124,13 @@ export const FEATURE_CATEGORIES = [
   {
     title: 'Web & Developer Utilities',
     items: [
+      {
+        to: '/mobile-screenshots',
+        icon: DevicePhoneMobileIcon,
+        title: 'Mobile Screenshots',
+        desc: 'Browse any website in a 20:9 mobile viewport and save or copy FHD (1080x2400) PNG screenshots.',
+        keywords: ['mobile', 'screenshot', 'screenshots', 'snapshot', 'phone', '20:9', 'fhd', 'viewport', 'responsive', 'website', 'capture', 'png']
+      },
       {
         to: '/asset-extractor',
         icon: GlobeAltIcon,

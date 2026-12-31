@@ -25,19 +25,31 @@ export default function VideoFrameExtractor() {
   const canvasRef = useRef(null);
   const location = useLocation();
   const processedSlotIdRef = useRef(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (videoUrl && videoUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(videoUrl);
+      }
+    };
+  }, [videoUrl]);
 
   const updateVideoUrl = useCallback((nextUrl) => {
-    setVideoUrl((prev) => {
-      if (prev && !prev.startsWith('http') && prev !== nextUrl) {
-        URL.revokeObjectURL(prev);
-      }
-      return nextUrl;
-    });
+    setVideoUrl(nextUrl);
   }, []);
 
   const loadVideoFile = useCallback(async (file) => {
     if (!file || !isVideoFile(file)) return;
     await Promise.resolve();
+    if (!isMountedRef.current) return;
     setVideoFile(file);
     setExternalUrl('');
 
@@ -51,8 +63,10 @@ export default function VideoFrameExtractor() {
       const outputName = `extractor_${Date.now()}.mp4`;
       try {
         localFfmpeg = await createFfmpegInstance();
+        if (!isMountedRef.current) return;
         setLoadingProgress(40);
         await localFfmpeg.writeFile(inputName, await fetchFile(file));
+        if (!isMountedRef.current) return;
         setLoadingProgress(60);
 
         // Transcode at full resolution with libx264 ultrafast preset
@@ -67,9 +81,12 @@ export default function VideoFrameExtractor() {
           outputName
         ]);
 
+        if (!isMountedRef.current) return;
+
         if (res === 0) {
           setLoadingProgress(90);
           const data = await localFfmpeg.readFile(outputName);
+          if (!isMountedRef.current) return;
           const blob = new Blob([new Uint8Array(data)], { type: 'video/mp4' });
           const mp4Url = URL.createObjectURL(blob);
           updateVideoUrl(mp4Url);
@@ -77,6 +94,7 @@ export default function VideoFrameExtractor() {
           throw new Error('Failed to transcode AVI video');
         }
       } catch (err) {
+        if (!isMountedRef.current) return;
         console.error("AVI transcode error", err);
         alert("Could not load AVI file: " + err.message);
         setIsLoading(false);
@@ -86,7 +104,9 @@ export default function VideoFrameExtractor() {
           try { await localFfmpeg.deleteFile(outputName); } catch { /* ignore */ }
           try { localFfmpeg.terminate(); } catch { /* ignore */ }
         }
-        setYtLoadingText('');
+        if (isMountedRef.current) {
+          setYtLoadingText('');
+        }
       }
     } else {
       updateVideoUrl(URL.createObjectURL(file));

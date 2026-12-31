@@ -17,8 +17,14 @@ export default function DirectTimelineTrimmer({
   const trackRef = useRef(null);
   const [draggingHandle, setDraggingHandle] = useState(null); // 'start', 'end', or 'range'
   const dragStartRef = useRef({ mouseX: 0, startVal: 0, endVal: 0 });
+  const latestRef = useRef({ startTime, endTime, onUpdateTimes, onSeek });
 
   const totalDur = videoDuration || 10;
+
+  useEffect(() => {
+    latestRef.current = { startTime, endTime, onUpdateTimes, onSeek };
+  }, [startTime, endTime, onUpdateTimes, onSeek]);
+
   const startPct = Math.min(100, Math.max(0, (startTime / totalDur) * 100));
   const endPct = Math.min(100, Math.max(0, (endTime / totalDur) * 100));
 
@@ -39,24 +45,26 @@ export default function DirectTimelineTrimmer({
     const handlePointerMove = (e) => {
       if (!trackRef.current) return;
       const rect = trackRef.current.getBoundingClientRect();
+      if (!rect.width) return;
       const deltaX = e.clientX - dragStartRef.current.mouseX;
       const deltaSec = (deltaX / rect.width) * totalDur;
+      const { startTime: curStart, endTime: curEnd, onUpdateTimes: updateTimes, onSeek: seek } = latestRef.current;
 
       if (draggingHandle === 'start') {
         const newStart = Math.max(0, Math.min(dragStartRef.current.endVal - 0.1, dragStartRef.current.startVal + deltaSec));
-        onUpdateTimes(newStart, endTime);
-        onSeek(newStart);
+        updateTimes(newStart, curEnd);
+        seek(newStart);
       } else if (draggingHandle === 'end') {
         const newEnd = Math.min(totalDur, Math.max(dragStartRef.current.startVal + 0.1, dragStartRef.current.endVal + deltaSec));
-        onUpdateTimes(startTime, newEnd);
-        onSeek(newEnd);
+        updateTimes(curStart, newEnd);
+        seek(newEnd);
       } else if (draggingHandle === 'range') {
         const rangeLen = dragStartRef.current.endVal - dragStartRef.current.startVal;
         let newStart = dragStartRef.current.startVal + deltaSec;
         if (newStart < 0) newStart = 0;
         if (newStart + rangeLen > totalDur) newStart = totalDur - rangeLen;
-        onUpdateTimes(newStart, newStart + rangeLen);
-        onSeek(newStart);
+        updateTimes(newStart, newStart + rangeLen);
+        seek(newStart);
       }
     };
 
@@ -70,7 +78,7 @@ export default function DirectTimelineTrimmer({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [draggingHandle, startTime, endTime, totalDur, onUpdateTimes, onSeek]);
+  }, [draggingHandle, totalDur]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', margin: '0.5rem 0' }}>

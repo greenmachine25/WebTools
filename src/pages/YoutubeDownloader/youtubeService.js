@@ -262,15 +262,14 @@ export async function fetchYouTubeVideoInfo(urlOrId) {
   const bases = [...INVIDIOUS_API_BASES];
 
   for (const base of bases) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 10000);
       const res = await fetch(`${base}/api/v1/videos/${videoId}`, {
         signal: ctrl.signal,
         credentials: 'omit',
         referrerPolicy: 'no-referrer'
       });
-      clearTimeout(timer);
 
       if (res.ok) {
         const data = await res.json();
@@ -297,14 +296,19 @@ export async function fetchYouTubeVideoInfo(urlOrId) {
       }
     } catch (err) {
       console.warn(`Invidious API ${base} failed:`, err);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
   // Fallback: fetch basic metadata from noembed.com + use standard companion itags (137=1080p, 136=720p, 135=480p, 134=360p, 140=m4a)
   let title = `YouTube Video (${videoId})`;
   let author = 'YouTube';
+  const oembedCtrl = new AbortController();
+  const oembedTimer = setTimeout(() => oembedCtrl.abort(), 8000);
   try {
     const oembedRes = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${videoId}`, {
+      signal: oembedCtrl.signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer'
     });
@@ -315,6 +319,8 @@ export async function fetchYouTubeVideoInfo(urlOrId) {
     }
   } catch {
     // ignore noembed fallback error
+  } finally {
+    clearTimeout(oembedTimer);
   }
 
   const { videoOptions, bestAudio, companionHosts } = parseAdaptiveFormats([], COMPANION_HOSTS);

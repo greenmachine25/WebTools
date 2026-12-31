@@ -5,10 +5,11 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import HtmlPreviewToolbar from './HtmlPreview/HtmlPreviewToolbar';
 import HtmlPreviewFrame from './HtmlPreview/HtmlPreviewFrame';
 import { DEFAULT_HTML, preparePreviewHtml } from './HtmlPreview/htmlPreviewUtils';
+import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
 export default function HtmlPreviewWrapper() {
   return (
-    <ErrorBoundary name="HTML Preview">
+    <ErrorBoundary inline name="HTML Preview">
       <HtmlPreview />
     </ErrorBoundary>
   );
@@ -16,7 +17,7 @@ export default function HtmlPreviewWrapper() {
 
 function HtmlPreview() {
   const [htmlCode, setHtmlCode] = useState(() => {
-    return localStorage.getItem('html-preview-code') || DEFAULT_HTML;
+    return safeGetStorage('html-preview-code') || DEFAULT_HTML;
   });
   const [debouncedHtmlCode, setDebouncedHtmlCode] = useState(htmlCode);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -39,10 +40,9 @@ function HtmlPreview() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('html-preview-code', htmlCode);
-    
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     debounceTimerRef.current = setTimeout(() => {
+      safeSetStorage('html-preview-code', htmlCode);
       setDebouncedHtmlCode(htmlCode);
     }, 500); // 500ms debounce
     

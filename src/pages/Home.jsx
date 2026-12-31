@@ -73,6 +73,7 @@ export default function Home({ onOpenSearch }) {
         
         {/* Quick Launch Hotkey Pill */}
         <button 
+          type="button"
           onClick={onOpenSearch} 
           className="btn"
           style={{ fontSize: '0.78rem', padding: '0.35rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)' }}
@@ -90,6 +91,7 @@ export default function Home({ onOpenSearch }) {
           <MagnifyingGlassIcon style={{ position: 'absolute', left: '12px', width: 20, height: 20, color: 'var(--accent-color)' }} />
           <input
             type="text"
+            aria-label="Filter tools"
             className="input-field"
             style={{ width: '100%', paddingLeft: '40px', paddingRight: searchQuery ? '36px' : '12px', fontSize: '0.95rem' }}
             placeholder="Filter tools by name, description, or tags (e.g. crop, gif, 50mb, pdf, upscale, color, timer)..."
@@ -98,9 +100,11 @@ export default function Home({ onOpenSearch }) {
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
               style={{ position: 'absolute', right: '10px', background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 2 }}
               title="Clear Search"
+              aria-label="Clear search"
             >
               <XMarkIcon style={{ width: 18, height: 18 }} />
             </button>

@@ -12,7 +12,7 @@ const SECURITY_HEADERS = {
     "media-src 'self' data: blob: https: http:",
     "connect-src 'self' data: blob: https:",
     "worker-src 'self' blob:",
-    "frame-src 'self' blob:",
+    "frame-src 'self' blob: https:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

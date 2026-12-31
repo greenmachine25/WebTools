@@ -6,6 +6,7 @@ export const PROXIES = [
 
 const DANGEROUS_SVG_TAGS = new Set([
   'script',
+  'style',
   'foreignobject',
   'iframe',
   'object',
@@ -23,6 +24,8 @@ const DANGEROUS_SVG_TAGS = new Set([
   'animatetransform',
   'animatemotion'
 ]);
+
+const EXTERNAL_REF_SVG_TAGS = new Set(['use', 'image', 'feimage']);
 
 /**
  * Validates that a target URL uses HTTP(S) and does not point to loopback, link-local, or private network hosts (SSRF mitigation).
@@ -50,13 +53,16 @@ export function validateExternalUrl(rawUrl) {
     host.endsWith('.localhost') ||
     host.endsWith('.local') ||
     host.endsWith('.internal') ||
-    host === '0.0.0.0' ||
+    host === '::' ||
     host === '::1' ||
     host === '0:0:0:0:0:0:0:1' ||
+    /^::ffff:/i.test(host) ||
     /^fe[89ab][0-9a-f]:/i.test(host) ||
     /^f[cd][0-9a-f]{2}:/i.test(host) ||
+    /^0\./.test(host) ||
     /^127\./.test(host) ||
     /^10\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
     /^192\.168\./.test(host) ||
     /^169\.254\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
@@ -67,7 +73,7 @@ export function validateExternalUrl(rawUrl) {
 }
 
 /**
- * Sanitizes an SVG DOM element in place by stripping executable elements, event handlers, and unsafe URI schemes.
+ * Sanitizes an SVG DOM element in place by stripping executable elements, style injection, event handlers, and unsafe URI schemes.
  */
 export function sanitizeSvgElement(svgRoot) {
   if (!svgRoot) return;
@@ -85,9 +91,10 @@ export function sanitizeSvgElement(svgRoot) {
       const normalizedVal = (attr.value || '').replace(/[\x00-\x20]+/g, '').toLowerCase();
       if (
         name.startsWith('on') ||
+        ((name === 'href' || name === 'xlink:href') && EXTERNAL_REF_SVG_TAGS.has(tag) && !normalizedVal.startsWith('#')) ||
         ((name === 'href' || name === 'xlink:href' || name === 'src' || name === 'action' || name === 'formaction') &&
           (normalizedVal.startsWith('javascript:') || normalizedVal.startsWith('vbscript:') || normalizedVal.startsWith('data:'))) ||
-        (name === 'style' && (/expression\s*\(|javascript\s*:|vbscript\s*:|-moz-binding/i.test(normalizedVal)))
+        (name === 'style' && (/expression\s*\(|javascript\s*:|vbscript\s*:|-moz-binding|url\s*\(/i.test(normalizedVal)))
       ) {
         el.removeAttribute(attr.name);
       }
@@ -135,10 +142,7 @@ export function resolveUrl(relativeUrl, baseUrl) {
   }
   try {
     const resolved = new URL(trimmed, baseUrl);
-    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
-      return '';
-    }
-    return resolved.href;
+    return validateExternalUrl(resolved.href);
   } catch {
     return '';
   }
@@ -151,10 +155,35 @@ export const SAMPLE_SITES = [
   { name: 'Vite', url: 'https://vite.dev/' }
 ];
 
+async function fetchTextWithTimeout(url, externalSignal, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: controller.signal
+    });
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
 /**
  * Fetches HTML from a target URL, trying direct fetch and falling back to CORS proxies.
  */
-export async function fetchHtmlWithProxies(formattedUrl, onStatus) {
+export async function fetchHtmlWithProxies(formattedUrl, onStatus, signal) {
   const safeTargetUrl = validateExternalUrl(formattedUrl);
   let htmlText = '';
   let fetchSuccess = false;
@@ -162,28 +191,31 @@ export async function fetchHtmlWithProxies(formattedUrl, onStatus) {
   // Try direct fetch first
   try {
     if (onStatus) onStatus('Working...');
-    const res = await fetch(safeTargetUrl, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const res = await fetchTextWithTimeout(safeTargetUrl, signal, 8000);
     if (res.ok) {
       htmlText = await res.text();
       fetchSuccess = true;
     }
   } catch {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     console.warn("Direct fetch CORS blocked, attempting proxy fallbacks...");
   }
 
   // Try CORS proxy fallbacks if direct fetch failed
   if (!fetchSuccess) {
     for (let i = 0; i < PROXIES.length; i++) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       try {
         if (onStatus) onStatus('Working...');
         const proxyUrl = PROXIES[i](safeTargetUrl);
-        const res = await fetch(proxyUrl, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        const res = await fetchTextWithTimeout(proxyUrl, signal, 12000);
         if (res.ok) {
           htmlText = await res.text();
           fetchSuccess = true;
           break;
         }
       } catch (err) {
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
         console.warn(`Proxy ${i + 1} failed:`, err);
       }
     }

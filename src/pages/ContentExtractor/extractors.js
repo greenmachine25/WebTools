@@ -166,97 +166,112 @@ export async function extractPdf(file, { onProgress, onStatus }) {
   const extractedList = [];
   let globalImgId = 0;
 
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-    if (onProgress) onProgress(Math.round(((pageNum - 1) / pdf.numPages) * 100));
-    if (onStatus) onStatus(`Extracting images from page ${pageNum} of ${pdf.numPages}...`);
-    
-    try {
-      const page = await pdf.getPage(pageNum);
-      const ops = await page.getOperatorList();
-      
-      for (let i = 0; i < ops.fnArray.length; i++) {
-        if (
-          ops.fnArray[i] === pdfjsLib.OPS.paintImageXObject || 
-          ops.fnArray[i] === pdfjsLib.OPS.paintInlineImageXObject
-        ) {
-          const objId = ops.argsArray[i][0];
-          let imgObj = null;
-          try {
-            imgObj = await new Promise((resolve) => {
-               try {
-                 const res = page.objs.get(objId, resolve);
-                 if (res !== undefined) resolve(res);
-               } catch { resolve(null); }
-            });
-            if (!imgObj) imgObj = page.objs.get(objId);
-          } catch(e) {
-            console.warn("Failed to get image object", objId, e);
-          }
+  try {
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      if (onProgress) onProgress(Math.round(((pageNum - 1) / pdf.numPages) * 100));
+      if (onStatus) onStatus(`Extracting images from page ${pageNum} of ${pdf.numPages}...`);
 
-          if (!imgObj) continue;
-
-          const canvas = document.createElement('canvas');
-          const width = imgObj.width || 0;
-          const height = imgObj.height || 0;
-          if (width === 0 || height === 0) continue;
-          
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          let successfullyDrawn = false;
-
-          if (imgObj.bitmap || imgObj instanceof ImageBitmap || imgObj instanceof HTMLImageElement || imgObj instanceof HTMLCanvasElement) {
-            ctx.drawImage(imgObj.bitmap || imgObj, 0, 0);
-            successfullyDrawn = true;
-          } else if (imgObj.data) {
-            const data = imgObj.data;
-            let imageData = null;
-            if (data.length === width * height * 4) {
-              imageData = new ImageData(new Uint8ClampedArray(data), width, height);
-            } else if (data.length === width * height * 3) {
-              const rgba = new Uint8ClampedArray(width * height * 4);
-              for (let j = 0, k = 0; j < data.length; j += 3, k += 4) {
-                rgba[k] = data[j]; rgba[k+1] = data[j+1]; rgba[k+2] = data[j+2]; rgba[k+3] = 255;
-              }
-              imageData = new ImageData(rgba, width, height);
-            } else if (data.length === width * height) {
-              // Grayscale
-              const rgba = new Uint8ClampedArray(width * height * 4);
-              for (let j = 0, k = 0; j < data.length; j++, k += 4) {
-                const val = data[j];
-                rgba[k] = val; rgba[k+1] = val; rgba[k+2] = val; rgba[k+3] = 255;
-              }
-              imageData = new ImageData(rgba, width, height);
-            }
-
-            if (imageData) {
-              ctx.putImageData(imageData, 0, 0);
-              successfullyDrawn = true;
-            }
-          }
-
-          if (successfullyDrawn) {
-            const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-            if (blob) {
-              const url = URL.createObjectURL(blob);
-              extractedList.push({
-                id: `pdf-img-${globalImgId++}`,
-                name: `page_${pageNum}_img_${globalImgId}.png`,
-                path: `page_${pageNum}`,
-                url,
-                blob,
-                size: blob.size,
-                ext: 'png',
-                category: 'png',
-                width,
-                height
+      let page = null;
+      try {
+        page = await pdf.getPage(pageNum);
+        const ops = await page.getOperatorList();
+        
+        for (let i = 0; i < ops.fnArray.length; i++) {
+          if (
+            ops.fnArray[i] === pdfjsLib.OPS.paintImageXObject || 
+            ops.fnArray[i] === pdfjsLib.OPS.paintInlineImageXObject
+          ) {
+            const objId = ops.argsArray[i][0];
+            let imgObj = null;
+            try {
+              imgObj = await new Promise((resolve) => {
+                 try {
+                   const res = page.objs.get(objId, resolve);
+                   if (res !== undefined) resolve(res);
+                 } catch { resolve(null); }
               });
+              if (!imgObj) imgObj = page.objs.get(objId);
+            } catch(e) {
+              console.warn("Failed to get image object", objId, e);
+            }
+
+            if (!imgObj) continue;
+
+            const canvas = document.createElement('canvas');
+            const width = imgObj.width || 0;
+            const height = imgObj.height || 0;
+            if (width === 0 || height === 0) continue;
+            
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            let successfullyDrawn = false;
+
+            if (imgObj.bitmap || imgObj instanceof ImageBitmap || imgObj instanceof HTMLImageElement || imgObj instanceof HTMLCanvasElement) {
+              ctx.drawImage(imgObj.bitmap || imgObj, 0, 0);
+              successfullyDrawn = true;
+            } else if (imgObj.data) {
+              const data = imgObj.data;
+              let imageData = null;
+              if (data.length === width * height * 4) {
+                imageData = new ImageData(new Uint8ClampedArray(data), width, height);
+              } else if (data.length === width * height * 3) {
+                const rgba = new Uint8ClampedArray(width * height * 4);
+                for (let j = 0, k = 0; j < data.length; j += 3, k += 4) {
+                  rgba[k] = data[j]; rgba[k+1] = data[j+1]; rgba[k+2] = data[j+2]; rgba[k+3] = 255;
+                }
+                imageData = new ImageData(rgba, width, height);
+              } else if (data.length === width * height) {
+                // Grayscale
+                const rgba = new Uint8ClampedArray(width * height * 4);
+                for (let j = 0, k = 0; j < data.length; j++, k += 4) {
+                  const val = data[j];
+                  rgba[k] = val; rgba[k+1] = val; rgba[k+2] = val; rgba[k+3] = 255;
+                }
+                imageData = new ImageData(rgba, width, height);
+              }
+
+              if (imageData) {
+                ctx.putImageData(imageData, 0, 0);
+                successfullyDrawn = true;
+              }
+            }
+
+            if (successfullyDrawn) {
+              const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+              if (blob) {
+                const url = URL.createObjectURL(blob);
+                extractedList.push({
+                  id: `pdf-img-${globalImgId++}`,
+                  name: `page_${pageNum}_img_${globalImgId}.png`,
+                  path: `page_${pageNum}`,
+                  url,
+                  blob,
+                  size: blob.size,
+                  ext: 'png',
+                  category: 'png',
+                  width,
+                  height
+                });
+              }
             }
           }
         }
+      } catch (pageErr) {
+        console.warn(`Error on page ${pageNum}:`, pageErr);
+      } finally {
+        try {
+          page?.cleanup?.();
+        } catch {
+          // ignore page cleanup error
+        }
       }
-    } catch (pageErr) {
-      console.warn(`Error on page ${pageNum}:`, pageErr);
+    }
+  } finally {
+    try {
+      await pdf.destroy();
+    } catch {
+      // ignore pdf destroy error
     }
   }
 

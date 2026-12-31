@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { safeGetJson, safeSetJson } from '../../utils/storage';
 
 const DEFAULT_PRESETS = [
   {
@@ -23,13 +24,7 @@ const DEFAULT_PRESETS = [
 
 export function useQrPresets() {
   const [savedPresets, setSavedPresets] = useState(() => {
-    try {
-      const savedP = localStorage.getItem('qrPresetsHistory');
-      if (savedP) return JSON.parse(savedP);
-    } catch {
-      // ignore
-    }
-    return DEFAULT_PRESETS;
+    return safeGetJson('qrPresetsHistory', DEFAULT_PRESETS, Array.isArray);
   });
 
   const savePreset = (presetData) => {
@@ -39,21 +34,13 @@ export function useQrPresets() {
     };
     const updated = [...savedPresets, newPreset];
     setSavedPresets(updated);
-    try {
-      localStorage.setItem('qrPresetsHistory', JSON.stringify(updated));
-    } catch {
-      // ignore
-    }
+    safeSetJson('qrPresetsHistory', updated);
   };
 
   const deletePreset = (id) => {
     const updated = savedPresets.filter(p => p.id !== id);
     setSavedPresets(updated);
-    try {
-      localStorage.setItem('qrPresetsHistory', JSON.stringify(updated));
-    } catch {
-      // ignore
-    }
+    safeSetJson('qrPresetsHistory', updated);
   };
 
   return { savedPresets, savePreset, deletePreset };

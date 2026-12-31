@@ -16,6 +16,7 @@ import { getAllTools } from './config/navigation';
 import { useGlobalClipboard } from './hooks/useGlobalClipboard';
 import { isVideoFile, isImageFile, compressImageUnder20MB } from './utils/fileTypes';
 import { convertBlobToPng, convertImageAndDownload, downloadBlob } from './utils/imageConversion';
+import { safeGetStorage, safeSetStorage, safeGetJson, safeSetJson } from './utils/storage';
 
 // Lazy-loaded routes for code splitting and instant initial page load
 const Home = lazy(() => import('./pages/Home'));
@@ -37,6 +38,7 @@ const ComponentGenerator = lazy(() => import('./pages/ComponentGenerator'));
 const VideoFrameExtractor = lazy(() => import('./pages/VideoFrameExtractor'));
 const CollageMaker = lazy(() => import('./pages/CollageMaker'));
 const AssetExtractor = lazy(() => import('./pages/AssetExtractor'));
+const MobileScreenshots = lazy(() => import('./pages/MobileScreenshots'));
 const YoutubeDownloader = lazy(() => import('./pages/YoutubeDownloader'));
 const History = lazy(() => import('./pages/History'));
 
@@ -55,22 +57,20 @@ function MainContentWrapper({ children }) {
     const matchedTool = tools.find(t => t.to === location.pathname);
 
     if (matchedTool) {
-      try {
-        const saved = JSON.parse(localStorage.getItem('webtools-recent') || '[]');
-        const next = [matchedTool.to, ...saved.filter(p => p !== matchedTool.to)].slice(0, 5);
-        localStorage.setItem('webtools-recent', JSON.stringify(next));
-      } catch {
-        // Ignore storage errors in private browsing
-      }
+      const saved = safeGetJson('webtools-recent', [], Array.isArray);
+      const next = [matchedTool.to, ...saved.filter(p => p !== matchedTool.to)].slice(0, 5);
+      safeSetJson('webtools-recent', next);
     }
   }, [location.pathname]);
 
   return (
-    <div ref={wrapperRef} className="main-content">
+    <main ref={wrapperRef} className="main-content">
       <div key={location.pathname} className="page-transition-stage" style={{ display: 'contents' }}>
-        {children}
+        <ErrorBoundary key={location.pathname} inline name="Tool Page">
+          {children}
+        </ErrorBoundary>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -82,18 +82,24 @@ function App() {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
-  const [isClockMode, setIsClockMode] = useState(() => localStorage.getItem('webtools-clock-mode') === 'true');
+  const [isClockMode, setIsClockMode] = useState(() => safeGetStorage('webtools-clock-mode') === 'true');
   const [globalToast, setGlobalToast] = useState(null);
   const [isToastClosing, setIsToastClosing] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [isDiagnosticsClosing, setIsDiagnosticsClosing] = useState(false);
+  const diagnosticsTimerRef = useRef(null);
 
   const handleToggleDiagnostics = () => {
+    if (diagnosticsTimerRef.current) {
+      clearTimeout(diagnosticsTimerRef.current);
+      diagnosticsTimerRef.current = null;
+    }
     if (showDiagnostics) {
       setIsDiagnosticsClosing(true);
-      setTimeout(() => {
+      diagnosticsTimerRef.current = setTimeout(() => {
         setShowDiagnostics(false);
         setIsDiagnosticsClosing(false);
+        diagnosticsTimerRef.current = null;
       }, 150);
     } else {
       setIsDiagnosticsClosing(false);
@@ -101,9 +107,15 @@ function App() {
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (diagnosticsTimerRef.current) clearTimeout(diagnosticsTimerRef.current);
+    };
+  }, []);
+
   // Persist clock mode
   useEffect(() => {
-    localStorage.setItem('webtools-clock-mode', String(isClockMode));
+    safeSetStorage('webtools-clock-mode', String(isClockMode));
   }, [isClockMode]);
 
   // Clear global toast after 3 seconds with exit animation
@@ -130,9 +142,15 @@ function App() {
     };
   }, [previewUrl]);
 
-  // High-performance pointer tracking for glowing card effect (delegated to active card only)
+  // High-performance rAF-throttled pointer tracking for glowing card effect
   useEffect(() => {
-    const handlePointerMove = (e) => {
+    let rafId = null;
+    let latestEvent = null;
+
+    const updateGlow = () => {
+      rafId = null;
+      const e = latestEvent;
+      if (!e || !(e.target instanceof Element)) return;
       const card = e.target.closest('.glass-panel, .nav-link, .glow-card');
       if (card) {
         const rect = card.getBoundingClientRect();
@@ -140,19 +158,33 @@ function App() {
         card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
       }
     };
+
+    const handlePointerMove = (e) => {
+      latestEvent = e;
+      if (rafId === null) {
+        rafId = requestAnimationFrame(updateGlow);
+      }
+    };
+
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    return () => window.removeEventListener('pointermove', handlePointerMove);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, []);
 
   // Double-click background to toggle fullscreen
   useEffect(() => {
     const handleDoubleClick = (e) => {
+      if (!(e.target instanceof Element)) return;
+      const tag = e.target.tagName.toLowerCase();
       if (
-        e.target.tagName.toLowerCase() === 'input' || 
-        e.target.tagName.toLowerCase() === 'button' ||
-        e.target.tagName.toLowerCase() === 'textarea' ||
-        e.target.tagName.toLowerCase() === 'a' ||
-        e.target.tagName.toLowerCase() === 'select' ||
+        tag === 'input' || 
+        tag === 'button' ||
+        tag === 'textarea' ||
+        tag === 'a' ||
+        tag === 'select' ||
+        e.target.isContentEditable ||
         e.target.closest('.glass-panel') ||
         e.target.closest('.sidebar') ||
         e.target.closest('.sidebar-overlay') ||
@@ -162,13 +194,9 @@ function App() {
       }
 
       if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(err => {
-          console.log(`Error attempting to enable fullscreen: ${err.message}`);
-        });
-      } else {
-        if (document.exitFullscreen) {
-          document.exitFullscreen();
-        }
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
       }
     };
 
@@ -229,7 +257,7 @@ function App() {
   return (
     <ProcessingProvider>
       <Router>
-        <svg width="0" height="0" style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
+        <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
           <defs>
             <linearGradient id="accent-grad" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor="#40E0D0" />
@@ -238,8 +266,12 @@ function App() {
           </defs>
         </svg>
         <div className="app-layout">
-          <div className="mobile-header">
-            <button onClick={() => setIsSidebarOpen(true)}>
+          <header className="mobile-header">
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(true)}
+              aria-label="Open navigation menu"
+            >
               <Bars3Icon style={{ width: '28px', height: '28px' }} />
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginLeft: '1rem' }}>
@@ -247,16 +279,22 @@ function App() {
               <span style={{ fontWeight: 'normal', fontSize: '1.2rem' }}>Web<span className="text-gradient">Tools</span></span>
             </div>
             <button 
+              type="button"
               onClick={() => setIsCommandPaletteOpen(true)}
               style={{ marginLeft: 'auto', background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '6px' }}
               title="Quick Search (Ctrl+K)"
+              aria-label="Quick Search"
             >
               <MagnifyingGlassIcon style={{ width: '24px', height: '24px' }} />
             </button>
-          </div>
+          </header>
           
           {globalToast && (
-            <div style={{ position: 'fixed', top: '20px', left: '50%', transform: 'translateX(-50%)', zIndex: 10000, pointerEvents: 'none' }}>
+            <div
+              role="status"
+              aria-live="polite"
+              style={{ position: 'fixed', top: '20px', left: '50%', transform: 'translateX(-50%)', zIndex: 10000, pointerEvents: 'none' }}
+            >
               <div
                 className={`toast ${isToastClosing ? 'animate-pop-out' : 'animate-pop-in'}`}
                 style={{
@@ -285,9 +323,9 @@ function App() {
                     setGlobalToast({ text: "Failed to convert image.", type: 'error' });
                   }
                 } else if (isVideoFile(file)) {
-                  alert('Passive Video to GIF conversion via ffmpeg.wasm will trigger here!');
+                  setGlobalToast({ text: "Exit Clock Mode and drop videos onto the Video to GIF or Video Compressor dock.", type: 'error' });
                 } else {
-                  alert('Unsupported file type for passive conversion.');
+                  setGlobalToast({ text: "Unsupported file type for Clock Mode quick conversion.", type: 'error' });
                 }
               }}
             />
@@ -296,7 +334,6 @@ function App() {
           <Sidebar 
             isOpen={isSidebarOpen} 
             onClose={() => setIsSidebarOpen(false)} 
-            onOpenSearch={() => setIsCommandPaletteOpen(true)}
             onManualPaste={handleManualPaste} 
             onClockClick={() => setIsClockMode(true)} 
             showDiagnostics={showDiagnostics} 
@@ -329,6 +366,7 @@ function App() {
                 <Route path="/video-frame-extractor" element={<VideoFrameExtractor />} />
                 <Route path="/collage-maker" element={<CollageMaker />} />
                 <Route path="/asset-extractor" element={<AssetExtractor />} />
+                <Route path="/mobile-screenshots" element={<MobileScreenshots />} />
                 <Route path="/youtube-downloader" element={<YoutubeDownloader />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

@@ -82,6 +82,14 @@ export default function CollageMaker() {
   }, [userHasCustomBg]);
 
   // Add Files helper
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const addFiles = useCallback((files) => {
     const fileArray = Array.from(files).filter(file => file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|svg|bmp)$/i.test(file.name));
     if (fileArray.length === 0) return;
@@ -90,6 +98,10 @@ export default function CollageMaker() {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
+        if (!isMountedRef.current) {
+          URL.revokeObjectURL(url);
+          return;
+        }
         setPhotos(prev => [
           ...prev,
           {
@@ -133,11 +145,9 @@ export default function CollageMaker() {
   // Remove Photo
   const handleRemovePhoto = (id, e) => {
     if (e) e.stopPropagation();
-    setPhotos(prev => {
-      const photoToRemove = prev.find(p => p.id === id);
-      if (photoToRemove?.url) URL.revokeObjectURL(photoToRemove.url);
-      return prev.filter(p => p.id !== id);
-    });
+    const photoToRemove = photos.find(p => p.id === id);
+    if (photoToRemove?.url) URL.revokeObjectURL(photoToRemove.url);
+    setPhotos(prev => prev.filter(p => p.id !== id));
     if (selectedPhotoId === id) setSelectedPhotoId(null);
   };
 

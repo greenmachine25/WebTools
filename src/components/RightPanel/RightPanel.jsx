@@ -4,23 +4,35 @@ import Calculator from './Calculator';
 import AspectRatioCalc from './AspectRatioCalc';
 import ImageStash from './ImageStash';
 import Alarms from './Alarms';
+import { safeGetStorage, safeSetStorage } from '../../utils/storage';
 import './RightPanel.css';
 
 export default function RightPanel() {
   const [isOpen, setIsOpen] = useState(false);
   const [scratchpad, setScratchpad] = useState(() => {
-    return localStorage.getItem('webtools-scratchpad') || '';
+    return safeGetStorage('webtools-scratchpad', '');
   });
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      safeSetStorage('webtools-scratchpad', scratchpad);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [scratchpad]);
+
   const handleScratchpadChange = (e) => {
-    const val = e.target.value;
-    setScratchpad(val);
-    localStorage.setItem('webtools-scratchpad', val);
+    setScratchpad(e.target.value);
   };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+      const active = document.activeElement;
+      if (
+        active &&
+        (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) ||
+          active.isContentEditable ||
+          active.closest?.('[contenteditable="true"]'))
+      ) {
         return;
       }
       if (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -35,10 +47,13 @@ export default function RightPanel() {
     <>
       <div className={`right-panel ${isOpen ? 'open' : 'closed'}`}>
         <button 
+          type="button"
           className="right-panel-toggle"
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => setIsOpen(prev => !prev)}
           onDragEnter={() => setIsOpen(true)}
           title="Toggle Quick Tools"
+          aria-label={isOpen ? 'Close Quick Tools panel' : 'Open Quick Tools panel'}
+          aria-expanded={isOpen}
         >
           {isOpen ? <ChevronRightIcon width={24} strokeWidth={2} /> : (
             <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>

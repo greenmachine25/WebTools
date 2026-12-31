@@ -1,47 +1,50 @@
 import { registerSW } from 'virtual:pwa-register';
 
-// Auto-update service worker immediately when a new deployment is detected
+// Auto-update service worker only when replacing an already-active controller
+// (avoids an unnecessary reload on a user's very first visit or after a cache reset).
 let refreshing = false;
 
 if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!refreshing) {
+    if (hadController && !refreshing) {
       refreshing = true;
-      console.log('[WebTools PWA] New service worker activated, reloading application for latest update...');
       window.location.reload();
     }
   });
 }
 
+const UPDATE_CHECK_COOLDOWN_MS = 30 * 1000;
+let lastUpdateCheck = 0;
+
+let updateSWRef = null;
 export const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
-    console.log('[WebTools PWA] New version available, applying update...');
-    updateSW(true);
+    updateSWRef?.(true);
   },
-  onOfflineReady() {
-    console.log('[WebTools PWA] Application ready to work offline.');
-  },
-  onRegisteredSW(swUrl, registration) {
+  onOfflineReady() {},
+  onRegisteredSW(_swUrl, registration) {
     if (!registration) return;
 
-    console.log('[WebTools PWA] Service worker registered:', swUrl);
+    const triggerUpdateCheck = () => {
+      const now = Date.now();
+      if (now - lastUpdateCheck < UPDATE_CHECK_COOLDOWN_MS) return;
+      lastUpdateCheck = now;
+      registration.update().catch(() => {});
+    };
 
     // 1. Check for update immediately on page load
-    registration.update().catch((err) => {
-      console.warn('[WebTools PWA] Initial update check error:', err);
-    });
+    triggerUpdateCheck();
 
-    // 2. Check for update when user refocuses or brings tab to foreground
+    // 2. Check for update when user refocuses or brings tab to foreground (throttled)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        registration.update().catch(() => {});
+        triggerUpdateCheck();
       }
     });
 
-    window.addEventListener('focus', () => {
-      registration.update().catch(() => {});
-    });
+    window.addEventListener('focus', triggerUpdateCheck);
 
     // 3. Periodic background check every 30 minutes
     setInterval(() => {
@@ -49,3 +52,4 @@ export const updateSW = registerSW({
     }, 30 * 60 * 1000);
   }
 });
+updateSWRef = updateSW;

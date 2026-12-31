@@ -70,12 +70,12 @@ export async function processHtmlPaste(html, onImageBlob) {
       }
     }
 
-    // 2. Try SVG image tag
+    // 2. Try SVG image tag (only allow http(s) or data:image URIs)
     if (!src) {
       const svgImgs = doc.querySelectorAll('image');
       for (let i = 0; i < svgImgs.length; i++) {
-        const href = svgImgs[i].getAttribute('href') || svgImgs[i].getAttribute('xlink:href');
-        if (href) {
+        const href = (svgImgs[i].getAttribute('href') || svgImgs[i].getAttribute('xlink:href') || '').trim();
+        if (href && (href.startsWith('http://') || href.startsWith('https://') || href.startsWith('data:image/'))) {
           src = href;
           break;
         }
@@ -135,12 +135,33 @@ export async function processHtmlPaste(html, onImageBlob) {
     // Normalize Google User Content URLs to =s0 so Google returns raw original uploaded asset
     const targetUrl = getOriginalGoogleAssetUrl(src);
 
-    const candidateUrls = [
-      targetUrl,
-      `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`,
-      `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
-      `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`
-    ];
+    let isPublicHttpUrl = false;
+    try {
+      const parsed = new URL(targetUrl);
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      isPublicHttpUrl =
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        !parsed.username &&
+        !parsed.password &&
+        host !== 'localhost' &&
+        !host.endsWith('.localhost') &&
+        !host.endsWith('.local') &&
+        !host.endsWith('.internal') &&
+        host !== '::1' &&
+        !/^::ffff:/i.test(host) &&
+        !/^(0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(host);
+    } catch {
+      return { success: false, error: 'Invalid image URL.' };
+    }
+
+    const candidateUrls = isPublicHttpUrl
+      ? [
+          targetUrl,
+          `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`,
+          `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
+          `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`
+        ]
+      : [targetUrl];
 
     for (const url of candidateUrls) {
       try {

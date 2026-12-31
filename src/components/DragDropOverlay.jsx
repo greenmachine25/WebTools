@@ -16,6 +16,7 @@ import {
 } from '@heroicons/react/24/outline';
 
 import { extractDroppedFiles } from '../utils/fileTypes';
+import { safeGetStorage, safeSetStorage } from '../utils/storage';
 import { detectDragType } from './DragDropOverlay/dragTypeDetector';
 import { routeDroppedFiles } from './DragDropOverlay/dragDropRouter';
 
@@ -70,18 +71,18 @@ export default function DragDropOverlay({ onDropImageToModal, onDirectDownload, 
   const [isDragging, setIsDragging] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [dragType, setDragType] = useState('none');
-  const [dockSide, setDockSide] = useState(() => localStorage.getItem('webtools-dropdock-side') || 'left');
+  const [dockSide, setDockSide] = useState(() => safeGetStorage('webtools-dropdock-side', 'left'));
   const navigate = useNavigate();
   const { addSlot } = useProcessing();
   const dragCounter = useRef(0);
   const closeTimeoutRef = useRef(null);
 
+  useEffect(() => {
+    safeSetStorage('webtools-dropdock-side', dockSide);
+  }, [dockSide]);
+
   const toggleDockSide = () => {
-    setDockSide(prev => {
-      const next = prev === 'left' ? 'right' : 'left';
-      localStorage.setItem('webtools-dropdock-side', next);
-      return next;
-    });
+    setDockSide(prev => (prev === 'left' ? 'right' : 'left'));
   };
   
   useEffect(() => {

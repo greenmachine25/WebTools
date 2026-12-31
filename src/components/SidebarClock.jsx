@@ -32,21 +32,33 @@ export default function SidebarClock({ onClick }) {
   const allBits = [...hoursBin, ...minutesBin, ...secondsBin];
 
   return (
-    <div className="sidebar-clock hidden-on-mobile" onClick={onClick} style={{
-      padding: '0 1rem 1.5rem 1rem',
-      display: 'flex',
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: '1.25rem',
-      borderBottom: '1px solid var(--border-color)',
-      marginBottom: '1rem',
-      cursor: onClick ? 'pointer' : 'default',
-      transition: 'opacity 0.2s',
-    }}
-    onMouseEnter={(e) => { if(onClick) e.currentTarget.style.opacity = '0.7'; }}
-    onMouseLeave={(e) => { if(onClick) e.currentTarget.style.opacity = '1'; }}
-    title={onClick ? "Enter Clock Mode" : undefined}
+    <div
+      className="sidebar-clock hidden-on-mobile"
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? 'Enter Clock Mode' : undefined}
+      onClick={onClick}
+      onKeyDown={onClick ? (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
+      } : undefined}
+      style={{
+        padding: '0 1rem 1.5rem 1rem',
+        display: 'flex',
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: '1.25rem',
+        borderBottom: '1px solid var(--border-color)',
+        marginBottom: '1rem',
+        cursor: onClick ? 'pointer' : 'default',
+        transition: 'opacity 0.2s',
+      }}
+      onMouseEnter={(e) => { if(onClick) e.currentTarget.style.opacity = '0.7'; }}
+      onMouseLeave={(e) => { if(onClick) e.currentTarget.style.opacity = '1'; }}
+      title={onClick ? "Enter Clock Mode" : undefined}
     >
       {/* Binary Clock Widget - 16 dots in a circle */}
       <div 

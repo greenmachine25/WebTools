@@ -22,8 +22,9 @@ export default function BackgroundRemoverSlot({ slot }) {
     if (!imageFile || isProcessing) return;
     
     if (removalMethod === 'chromakey') {
+      const chromaUrl = URL.createObjectURL(imageFile);
       addJob({ id: myJobId, title: 'Opening Color Key Editor', type: 'bg-remove' });
-      updateJob(myJobId, { status: 'success', resultUrl: previewUrl, downloadName: `nobg-${Date.now()}.png` });
+      updateJob(myJobId, { status: 'success', resultUrl: chromaUrl, downloadName: `nobg-${Date.now()}.png` });
       return;
     }
 
@@ -73,9 +74,11 @@ export default function BackgroundRemoverSlot({ slot }) {
   return (
     <div className={`glass-panel controls animate-pop-in ${isClosing ? 'animate-pop-out' : ''}`} style={{ position: 'relative', marginBottom: '2rem' }}>
       <button 
+        type="button"
         onClick={handleClose} 
         style={{ position: 'absolute', top: '10px', right: '10px', background: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '50%', padding: '0.25rem', cursor: 'pointer', zIndex: 10 }}
         title="Close Slot"
+        aria-label="Close slot"
       >
         <XMark style={{ width: 20, height: 20, color: 'var(--text-secondary)' }} />
       </button>

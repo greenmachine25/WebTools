@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { PlayIcon, PauseIcon, StopIcon, TrashIcon, ClockIcon } from '@heroicons/react/24/solid';
 import { playAlarmBeep } from '../../utils/audio';
 import { formatDuration } from '../../utils/formatters';
+import { safeGetJson, safeSetJson } from '../../utils/storage';
 
 const ALARMS_KEY = 'webtools-alarms';
 
@@ -12,28 +13,27 @@ const getDefaultAlarms = () => [
 
 export default function Alarms() {
   const [alarms, setAlarms] = useState(() => {
-    const saved = localStorage.getItem(ALARMS_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        // Reset running state on load so they don't unexpectedly continue from hours ago
-        return parsed.map(a => ({ ...a, isRunning: false, isRinging: false }));
-      } catch {
-        return getDefaultAlarms();
-      }
+    const parsed = safeGetJson(ALARMS_KEY, null, Array.isArray);
+    if (parsed) {
+      // Reset running state on load so they don't unexpectedly continue from hours ago
+      return parsed.map(a => ({ ...a, isRunning: false, isRinging: false }));
     }
     return getDefaultAlarms();
   });
   const [newMin, setNewMin] = useState(5);
-  const isRingingRef = useRef(false);
+  const prevRingingRef = useRef(false);
+
+  const hasRunning = alarms.some(a => a.isRunning && a.remainingSeconds > 0);
+  const hasRinging = alarms.some(a => a.isRinging);
 
   // Save to local storage on change
   useEffect(() => {
-    localStorage.setItem(ALARMS_KEY, JSON.stringify(alarms));
+    safeSetJson(ALARMS_KEY, alarms);
   }, [alarms]);
 
-  // Tick logic
+  // Tick logic — only run timer interval when at least one timer is actively running
   useEffect(() => {
+    if (!hasRunning) return;
     const interval = setInterval(() => {
       setAlarms(current => {
         let dirty = false;
@@ -42,7 +42,6 @@ export default function Alarms() {
             dirty = true;
             const next = alarm.remainingSeconds - 1;
             if (next === 0) {
-              playAlarmBeep();
               return { ...alarm, remainingSeconds: 0, isRunning: false, isRinging: true };
             }
             return { ...alarm, remainingSeconds: next };
@@ -53,27 +52,28 @@ export default function Alarms() {
       });
     }, 1000);
 
-    const ringLoop = setInterval(() => {
-      if (isRingingRef.current) {
-        playAlarmBeep();
-      }
-    }, 2000);
+    return () => clearInterval(interval);
+  }, [hasRunning]);
 
-    return () => {
-      clearInterval(interval);
-      clearInterval(ringLoop);
-    };
-  }, []);
-
+  // Ring beep side effect — runs cleanly outside React state updater and only while ringing
   useEffect(() => {
-    isRingingRef.current = alarms.some(a => a.isRinging);
-  }, [alarms]);
+    if (hasRinging && !prevRingingRef.current) {
+      playAlarmBeep();
+    }
+    prevRingingRef.current = hasRinging;
+
+    if (!hasRinging) return;
+    const ringLoop = setInterval(() => {
+      playAlarmBeep();
+    }, 2000);
+    return () => clearInterval(ringLoop);
+  }, [hasRinging]);
 
   const addAlarm = () => {
     if (!newMin || newMin <= 0) return;
     const sec = newMin * 60;
     const newAlarm = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: Math.random().toString(36).slice(2, 11),
       title: `${newMin} Min`,
       totalSeconds: sec,
       remainingSeconds: sec,
@@ -134,12 +134,13 @@ export default function Alarms() {
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
         <input 
           type="number" 
+          aria-label="Timer duration in minutes"
           value={newMin} 
-          onChange={(e) => setNewMin(parseInt(e.target.value) || 0)} 
+          onChange={(e) => setNewMin(parseInt(e.target.value, 10) || 0)} 
           style={{ width: '80px', padding: '0.4rem', borderRadius: 'var(--border-radius-sm)', border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }} 
         />
         <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>min</span>
-        <button onClick={addAlarm} className="btn btn-secondary" style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem', marginLeft: 'auto' }}>Add Timer</button>
+        <button type="button" onClick={addAlarm} className="btn btn-secondary" style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem', marginLeft: 'auto' }}>Add Timer</button>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
@@ -155,6 +156,7 @@ export default function Alarms() {
                 <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: '1rem', fontWeight: 'bold', color: 'white' }}>ALARM!</span>
                   <button 
+                    type="button"
                     onClick={() => dismissAlarm(alarm.id)}
                     className="btn"
                     style={{ padding: '0.25rem 0.75rem', background: 'white', color: 'var(--danger-color)', fontWeight: 'bold', border: 'none', fontSize: '0.8rem' }}
@@ -173,23 +175,29 @@ export default function Alarms() {
                   
                   <div style={{ display: 'flex', gap: '0.25rem' }}>
                     <button 
+                      type="button"
                       onClick={() => toggleAlarm(alarm.id)} 
                       style={{ background: 'transparent', border: 'none', color: alarm.isRunning ? 'var(--text-secondary)' : 'var(--accent-color)', cursor: 'pointer', padding: '4px' }}
                       title={alarm.isRunning ? "Pause" : "Start"}
+                      aria-label={`${alarm.isRunning ? 'Pause' : 'Start'} ${alarm.title} timer`}
                     >
                       {alarm.isRunning ? <PauseIcon width={20} /> : <PlayIcon width={20} />}
                     </button>
                     <button 
+                      type="button"
                       onClick={() => stopAlarm(alarm.id)} 
                       style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '4px' }}
                       title="Reset"
+                      aria-label={`Reset ${alarm.title} timer`}
                     >
                       <StopIcon width={20} />
                     </button>
                     <button 
+                      type="button"
                       onClick={() => deleteAlarm(alarm.id)} 
                       style={{ background: 'transparent', border: 'none', color: 'var(--danger-color)', cursor: 'pointer', padding: '4px', marginLeft: '4px' }}
                       title="Delete"
+                      aria-label={`Delete ${alarm.title} timer`}
                     >
                       <TrashIcon width={18} />
                     </button>

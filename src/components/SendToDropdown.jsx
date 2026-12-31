@@ -25,25 +25,44 @@ export default function SendToDropdown({
   const [isOpen, setIsOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const dropdownRef = useRef(null);
+  const closeTimerRef = useRef(null);
   const navigate = useNavigate();
   const { addSlot } = useProcessing();
 
   const closeMenu = () => {
     setIsClosing(true);
-    setTimeout(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
       setIsOpen(false);
       setIsClosing(false);
+      closeTimerRef.current = null;
     }, 130);
   };
 
   useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const handleClickOutside = (e) => {
-      if (isOpen && dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        closeMenu();
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
         closeMenu();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen]);
 
   const isGifFile = Boolean(
@@ -192,10 +211,16 @@ export default function SendToDropdown({
       <button 
         type="button" 
         className="btn" 
+        aria-haspopup="menu"
+        aria-expanded={isOpen && !isClosing}
         onClick={() => {
-          if (isOpen) {
+          if (isOpen && !isClosing) {
             closeMenu();
           } else {
+            if (closeTimerRef.current) {
+              clearTimeout(closeTimerRef.current);
+              closeTimerRef.current = null;
+            }
             setIsClosing(false);
             setIsOpen(true);
           }
@@ -218,6 +243,7 @@ export default function SendToDropdown({
 
       {isOpen && (
         <div 
+          role="menu"
           className={isClosing ? 'animate-menu-out' : 'animate-menu-in'}
           style={{
             position: 'absolute',
@@ -244,6 +270,8 @@ export default function SendToDropdown({
               {mediaType === 'image' && (
                 <>
                   <button 
+                    type="button"
+                    role="menuitem"
                     className="btn" 
                     onClick={() => handleAction('image-editor')}
                     style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -251,6 +279,8 @@ export default function SendToDropdown({
                     <AdjustmentsHorizontalIcon style={{ width: 16, height: 16, color: 'var(--accent-color)' }} /> Image Editor
                   </button>
                   <button 
+                    type="button"
+                    role="menuitem"
                     className="btn" 
                     onClick={() => handleAction('bg-remover')}
                     style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -258,6 +288,8 @@ export default function SendToDropdown({
                     <SparklesIcon style={{ width: 16, height: 16, color: 'var(--accent-color)' }} /> Background Remover
                   </button>
                   <button 
+                    type="button"
+                    role="menuitem"
                     className="btn" 
                     onClick={() => handleAction('image-upscaler')}
                     style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -265,6 +297,8 @@ export default function SendToDropdown({
                     <PhotoIcon style={{ width: 16, height: 16, color: 'var(--accent-color)' }} /> AI Image Upscaler
                   </button>
                   <button 
+                    type="button"
+                    role="menuitem"
                     className="btn" 
                     onClick={() => handleAction('collage-maker')}
                     style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -273,6 +307,8 @@ export default function SendToDropdown({
                   </button>
                   {isGifFile && (
                     <button 
+                      type="button"
+                      role="menuitem"
                       className="btn" 
                       onClick={() => handleAction('video-to-gif')}
                       style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -285,6 +321,8 @@ export default function SendToDropdown({
 
               {mediaType === 'svg' && (
                 <button 
+                  type="button"
+                  role="menuitem"
                   className="btn" 
                   onClick={() => handleAction('svg-converter')}
                   style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -294,6 +332,8 @@ export default function SendToDropdown({
               )}
 
               <button 
+                type="button"
+                role="menuitem"
                 className="btn" 
                 onClick={() => handleAction('qr-generator')}
                 style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -306,6 +346,8 @@ export default function SendToDropdown({
           {mediaType === 'video' && (
             <>
               <button 
+                type="button"
+                role="menuitem"
                 className="btn" 
                 onClick={() => handleAction('video-to-gif')}
                 style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -313,6 +355,8 @@ export default function SendToDropdown({
                 <GifIcon style={{ width: 16, height: 16, color: 'var(--accent-color)' }} /> Video to GIF & Trimmer
               </button>
               <button 
+                type="button"
+                role="menuitem"
                 className="btn" 
                 onClick={() => handleAction('video-compressor')}
                 style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}
@@ -320,6 +364,8 @@ export default function SendToDropdown({
                 <FilmIcon style={{ width: 16, height: 16, color: 'var(--accent-color)' }} /> Video Compressor
               </button>
               <button 
+                type="button"
+                role="menuitem"
                 className="btn" 
                 onClick={() => handleAction('video-frame-extractor')}
                 style={{ justifyContent: 'flex-start', border: 'none', background: 'transparent', padding: '0.4rem 0.6rem', fontSize: '0.82rem' }}

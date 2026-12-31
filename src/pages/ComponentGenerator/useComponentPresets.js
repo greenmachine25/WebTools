@@ -1,19 +1,15 @@
 import { useState, useCallback } from 'react';
+import { safeGetJson, safeSetJson } from '../../utils/storage';
 
 const STORAGE_KEY = 'componentGeneratorPresets';
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * Custom hook for managing ComponentGenerator user presets in localStorage.
  */
 export function useComponentPresets(currentProps, applyProps) {
   const [presets, setPresets] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch (e) {
-      console.error("Failed to load presets:", e);
-      return {};
-    }
+    return safeGetJson(STORAGE_KEY, {}, isPlainObject);
   });
   const [presetName, setPresetName] = useState('');
 
@@ -27,7 +23,7 @@ export function useComponentPresets(currentProps, applyProps) {
       [presetName]: { ...currentProps }
     };
     setPresets(newPresets);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newPresets));
+    safeSetJson(STORAGE_KEY, newPresets);
     setPresetName('');
   }, [presetName, presets, currentProps]);
 
@@ -44,7 +40,7 @@ export function useComponentPresets(currentProps, applyProps) {
     const newPresets = { ...presets };
     delete newPresets[presetName];
     setPresets(newPresets);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newPresets));
+    safeSetJson(STORAGE_KEY, newPresets);
     setPresetName('');
   }, [presetName, presets]);
 

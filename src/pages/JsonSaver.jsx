@@ -122,21 +122,21 @@ export default function JsonSaver() {
 
       const inferred = incomingFileName ? inferExtFromFilename(incomingFileName) : null;
       const isJsonLikely = incomingText.trim().startsWith('{') || incomingText.trim().startsWith('[');
+      const newDoc = createNewDoc(Date.now() % 1000, {
+        fileName: inferred?.baseName || (isJsonLikely ? 'data' : 'imported-text'),
+        ext: inferred?.ext || (isJsonLikely ? 'json' : 'txt'),
+        customExt: inferred?.customExt || '',
+        lineEnding: inferred?.defaultEol || (isJsonLikely ? 'LF' : 'CRLF'),
+        text: incomingText,
+        editorMode: 'plain'
+      });
       setDocs(prev => {
-        const newDoc = createNewDoc(prev.length + 1, {
-          fileName: inferred?.baseName || (isJsonLikely ? 'data' : 'imported-text'),
-          ext: inferred?.ext || (isJsonLikely ? 'json' : 'txt'),
-          customExt: inferred?.customExt || '',
-          lineEnding: inferred?.defaultEol || (isJsonLikely ? 'LF' : 'CRLF'),
-          text: incomingText,
-          editorMode: 'plain'
-        });
-        setActiveDocId(newDoc.id);
         if (prev.length === 1 && !prev[0].text.trim()) {
           return [newDoc];
         }
         return [...prev, newDoc];
       });
+      setActiveDocId(newDoc.id);
     }
   }, [location.state]);
 
@@ -1070,6 +1070,24 @@ export default function JsonSaver() {
                 ref={richEditorRef}
                 contentEditable
                 suppressContentEditableWarning
+                onPaste={(e) => {
+                  e.preventDefault();
+                  const html = e.clipboardData?.getData('text/html');
+                  const plain = e.clipboardData?.getData('text/plain') || '';
+                  if (html) {
+                    const cleanHtml = sanitizeRichHtml(html);
+                    document.execCommand('insertHTML', false, cleanHtml);
+                  } else if (plain) {
+                    document.execCommand('insertText', false, plain);
+                  }
+                  if (richEditorRef.current) {
+                    updateActiveDoc({
+                      richHtml: richEditorRef.current.innerHTML,
+                      text: richEditorRef.current.innerText
+                    });
+                  }
+                  setError(null);
+                }}
                 onInput={(e) => {
                   updateActiveDoc({
                     richHtml: e.currentTarget.innerHTML,

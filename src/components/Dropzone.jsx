@@ -48,14 +48,25 @@ export default function Dropzone({ onDrop, accept = "*", title = "Upload File", 
     }
   };
 
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleClick();
+    }
+  };
+
   return (
     <div 
+      role="button"
+      tabIndex={0}
+      aria-label={`${title} — ${subtitle}`}
       className={`dropzone ${isDragActive ? 'active' : ''}`}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
       onDrop={handleDropEvent}
       onClick={handleClick}
+      onKeyDown={handleKeyDown}
     >
       {icon}
       <h3>{title}</h3>

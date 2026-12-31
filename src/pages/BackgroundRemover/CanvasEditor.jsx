@@ -144,8 +144,8 @@ export default function CanvasEditor({ originalUrl, resultUrl, fileName, onDisca
     setRawCutoutData(imgData);
   }, [baseImageData]);
 
-  const drawBrush = (e) => {
-    if (!isDrawing || !canvasRef.current) return;
+  const drawBrush = (e, forceDrawing = false) => {
+    if ((!isDrawing && !forceDrawing) || !canvasRef.current) return;
     if (e.cancelable) e.preventDefault();
     const { x, y } = getCanvasCoords(e);
     const ctx = canvasRef.current.getContext('2d');
@@ -190,12 +190,13 @@ export default function CanvasEditor({ originalUrl, resultUrl, fileName, onDisca
       sampleColorsAlongLine(coords.x, coords.y, coords.x, coords.y, baseImageData.data, baseImageData.width, baseImageData.height, tempColors);
       setTempStrokeColors(tempColors);
     } else if (editorTab === 'brush') {
+      if (!canvasRef.current) return;
       setIsDrawing(true);
       const { x, y } = getCanvasCoords(e);
       const ctx = canvasRef.current.getContext('2d');
       ctx.beginPath();
       ctx.moveTo(x, y);
-      drawBrush(e);
+      drawBrush(e, true);
     }
   };
 

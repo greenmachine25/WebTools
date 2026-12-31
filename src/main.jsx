@@ -3,14 +3,24 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import { safeSessionGet, safeSessionSet } from './utils/storage.js'
 import './pwa'
+
+const isStaleChunkMessage = (msg) => {
+  const lower = String(msg || '').toLowerCase();
+  return (
+    lower.includes('failed to fetch dynamically imported module') ||
+    lower.includes('error loading dynamically imported module') ||
+    lower.includes('importing a module script failed')
+  );
+};
 
 // Auto-recover from stale dynamic module chunk fetches after new deployments
 const recoverFromStaleChunk = async () => {
   const now = Date.now();
-  const lastReload = parseInt(sessionStorage.getItem('webtools-last-auto-chunk-reload') || '0', 10);
-  if (now - lastReload > 30000) {
-    sessionStorage.setItem('webtools-last-auto-chunk-reload', String(now));
+  const lastReload = parseInt(safeSessionGet('webtools-last-auto-chunk-reload', '0') || '0', 10);
+  if (Number.isNaN(lastReload) || now - lastReload > 30000) {
+    safeSessionSet('webtools-last-auto-chunk-reload', String(now));
     try {
       const appScope = new URL(import.meta.env.BASE_URL, window.location.origin).href;
       if ('serviceWorker' in navigator) {
@@ -46,13 +56,17 @@ window.addEventListener('vite:preloadError', (event) => {
 });
 
 window.addEventListener('error', (event) => {
-  const msg = (event.message || '').toLowerCase();
-  if (
-    msg.includes('failed to fetch dynamically imported module') ||
-    msg.includes('error loading dynamically imported module') ||
-    msg.includes('importing a module script failed')
-  ) {
+  if (isStaleChunkMessage(event.message)) {
     console.warn('Dynamic import chunk outdated, auto-recovering...', event);
+    recoverFromStaleChunk();
+  }
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason;
+  const msg = typeof reason === 'string' ? reason : reason?.message;
+  if (isStaleChunkMessage(msg)) {
+    console.warn('Dynamic import promise rejected due to outdated chunk, auto-recovering...', event);
     recoverFromStaleChunk();
   }
 });

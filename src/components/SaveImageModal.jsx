@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 
 /**
  * Modal to preview and save a pasted/dropped image or GIF with a customized filename.
@@ -13,7 +13,20 @@ export default function SaveImageModal({
   onCancel
 }) {
   const inputRef = useRef(null);
+  const closeTimerRef = useRef(null);
+  const isClosingRef = useRef(false);
   const [isClosing, setIsClosing] = useState(false);
+
+  const handleAnimatedClose = useCallback((callback) => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
+    setIsClosing(true);
+    closeTimerRef.current = setTimeout(() => {
+      isClosingRef.current = false;
+      setIsClosing(false);
+      callback();
+    }, 150);
+  }, []);
 
   useEffect(() => {
     if (isOpen && inputRef.current) {
@@ -21,18 +34,27 @@ export default function SaveImageModal({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleAnimatedClose(onCancel);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, handleAnimatedClose, onCancel]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
   if (!isOpen) return null;
 
   const isGif = blobType === 'gif';
-
-  const handleAnimatedClose = (callback) => {
-    if (isClosing) return;
-    setIsClosing(true);
-    setTimeout(() => {
-      setIsClosing(false);
-      callback();
-    }, 150);
-  };
 
   return (
     <div
@@ -40,12 +62,15 @@ export default function SaveImageModal({
       onClick={() => handleAnimatedClose(onCancel)}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="save-image-modal-title"
         className={`modal glass-panel ${isClosing ? 'animate-pop-out' : 'animate-pop-in'}`}
         style={{ maxWidth: '420px', width: '90%' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-          <h3 style={{ margin: 0 }}>Save {isGif ? 'Animated GIF' : 'Image'}</h3>
+          <h3 id="save-image-modal-title" style={{ margin: 0 }}>Save {isGif ? 'Animated GIF' : 'Image'}</h3>
           {isGif && (
             <span style={{ 
               fontSize: '0.7rem', 
@@ -88,10 +113,11 @@ export default function SaveImageModal({
           </div>
         )}
 
-        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.3rem' }}>
+        <label htmlFor="save-image-filename" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.3rem' }}>
           Filename ({isGif ? '.gif' : '.png'}):
         </label>
         <input 
+          id="save-image-filename"
           ref={inputRef}
           type="text" 
           className="input-field" 
@@ -99,13 +125,12 @@ export default function SaveImageModal({
           onChange={(e) => onFilenameChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleAnimatedClose(onSave);
-            if (e.key === 'Escape') handleAnimatedClose(onCancel);
           }}
           style={{ width: '100%' }}
         />
         <div className="button-group" style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
-          <button className="btn" onClick={() => handleAnimatedClose(onCancel)}>Cancel</button>
-          <button className="btn btn-primary" onClick={() => handleAnimatedClose(onSave)}>
+          <button type="button" className="btn" onClick={() => handleAnimatedClose(onCancel)}>Cancel</button>
+          <button type="button" className="btn btn-primary" onClick={() => handleAnimatedClose(onSave)}>
             Save {isGif ? 'as GIF' : 'as PNG'}
           </button>
         </div>

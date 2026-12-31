@@ -1,18 +1,36 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 export default function ClockModeOverlay({ onClose, onDropFile }) {
   const [time, setTime] = useState(new Date());
   const [isDragging, setIsDragging] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef(null);
+  const isClosingRef = useRef(false);
 
-  const handleClose = () => {
-    if (isClosing) return;
+  const handleClose = useCallback(() => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
     setIsClosing(true);
-    setTimeout(() => {
+    closeTimerRef.current = setTimeout(() => {
+      isClosingRef.current = false;
       setIsClosing(false);
       onClose();
     }, 150);
-  };
+  }, [onClose]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, [handleClose]);
 
   useEffect(() => {
     const timer = setInterval(() => setTime(new Date()), 1000);
@@ -69,6 +87,9 @@ export default function ClockModeOverlay({ onClose, onDropFile }) {
 
   return (
     <div 
+      role="dialog"
+      aria-modal="true"
+      aria-label="Clock Mode — click or press Escape to exit"
       className={`clock-mode-overlay ${isClosing ? 'animate-fade-out' : 'animate-fade-in'} hidden-on-mobile ${isDragging ? 'dragging' : ''}`}
       onClick={handleClose}
       onDragOver={handleDragOver}

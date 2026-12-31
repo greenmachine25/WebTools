@@ -62,35 +62,41 @@ export default function SvgConverter() {
     }
   }, [location.state?.svgText]);
 
-  const handleConvert = useCallback(() => {
-    rasterizeSvgToBlob({
-      canvas: canvasRef.current,
-      svgText,
-      width,
-      height,
-      keepProportions,
-      applyTint,
-      tintMode,
-      solidColor,
-      gradStart,
-      gradEnd,
-      gradDirection
-    }).then((pngBlob) => {
-      if (!pngBlob) return;
-      previewBlobRef.current = pngBlob;
-      setPreviewUrl(prev => {
-        if (prev) URL.revokeObjectURL(prev);
-        return URL.createObjectURL(pngBlob);
-      });
-    });
-  }, [svgText, width, height, keepProportions, applyTint, tintMode, solidColor, gradStart, gradEnd, gradDirection]);
+  useEffect(() => {
+    return () => {
+      if (previewUrl && previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
 
   useEffect(() => {
+    let cancelled = false;
     const timer = setTimeout(() => {
-      handleConvert();
+      rasterizeSvgToBlob({
+        canvas: canvasRef.current,
+        svgText,
+        width,
+        height,
+        keepProportions,
+        applyTint,
+        tintMode,
+        solidColor,
+        gradStart,
+        gradEnd,
+        gradDirection
+      }).then((pngBlob) => {
+        if (cancelled || !pngBlob) return;
+        previewBlobRef.current = pngBlob;
+        const nextUrl = URL.createObjectURL(pngBlob);
+        setPreviewUrl(nextUrl);
+      });
     }, 150);
-    return () => clearTimeout(timer);
-  }, [handleConvert]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [svgText, width, height, keepProportions, applyTint, tintMode, solidColor, gradStart, gradEnd, gradDirection]);
 
   const handleDownload = () => {
     if (!previewUrl) return;

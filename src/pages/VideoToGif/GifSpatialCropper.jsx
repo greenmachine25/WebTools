@@ -90,6 +90,11 @@ export default function GifSpatialCropper({
     onChangeCrop({ x: 0, y: 0, width: 100, height: 100 });
   };
 
+  const latestRef = useRef({ aspectRatio, applyAspectRatio, onChangeCrop });
+  useEffect(() => {
+    latestRef.current = { aspectRatio, applyAspectRatio, onChangeCrop };
+  }, [aspectRatio, applyAspectRatio, onChangeCrop]);
+
   const handleMouseMove = useCallback((e) => {
     if (!isDraggingRef.current || !containerRef.current) return;
 
@@ -99,6 +104,7 @@ export default function GifSpatialCropper({
     const deltaXPercent = ((e.clientX - dragStartRef.current.mouseX) / bounds.width) * 100;
     const deltaYPercent = ((e.clientY - dragStartRef.current.mouseY) / bounds.height) * 100;
     const start = dragStartRef.current.startRect;
+    const { aspectRatio: curAspect, applyAspectRatio: applyRatio, onChangeCrop: changeCrop } = latestRef.current;
 
     let newRect = { ...start };
     const mode = isDraggingRef.current;
@@ -129,8 +135,8 @@ export default function GifSpatialCropper({
         }
       }
 
-      if (aspectRatio !== 'free') {
-        newRect = applyAspectRatio(newRect, aspectRatio);
+      if (curAspect !== 'free') {
+        newRect = applyRatio(newRect, curAspect);
       }
     }
 
@@ -138,13 +144,13 @@ export default function GifSpatialCropper({
     newRect.x = Math.max(0, Math.min(100 - newRect.width, newRect.x));
     newRect.y = Math.max(0, Math.min(100 - newRect.height, newRect.y));
 
-    onChangeCrop({
+    changeCrop({
       x: Math.round(newRect.x * 10) / 10,
       y: Math.round(newRect.y * 10) / 10,
       width: Math.round(newRect.width * 10) / 10,
       height: Math.round(newRect.height * 10) / 10
     });
-  }, [aspectRatio, applyAspectRatio, onChangeCrop]);
+  }, []);
 
   const handleMouseUp = useCallback(function onMouseUp() {
     isDraggingRef.current = null;

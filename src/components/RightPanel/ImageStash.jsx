@@ -23,6 +23,8 @@ export default function ImageStash() {
         }));
         setImages(loaded);
       }
+    }).catch(err => {
+      console.error('Failed to load Image Stash from IndexedDB:', err);
     });
     return () => {
       isMounted = false;
@@ -33,8 +35,12 @@ export default function ImageStash() {
   }, []);
 
   const saveToIDB = async (newImages) => {
-    const files = newImages.map(img => img.file);
-    await set(STASH_KEY, files);
+    try {
+      const files = newImages.map(img => img.file);
+      await set(STASH_KEY, files);
+    } catch (err) {
+      console.error('Failed to save Image Stash to IndexedDB:', err);
+    }
   };
 
   const handleDrop = (e) => {
@@ -101,13 +107,16 @@ export default function ImageStash() {
             <div key={img.id} style={{ position: 'relative', paddingBottom: '100%', borderRadius: 'var(--border-radius-sm)', overflow: 'hidden', background: 'var(--bg-tertiary)' }}>
               <img 
                 src={img.url} 
-                alt="Stash" 
+                alt={img.file?.name || 'Stashed image'} 
                 draggable
                 onDragStart={(e) => handleDragStart(e, img.file)}
                 style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', cursor: 'grab' }} 
               />
               <button 
+                type="button"
                 onClick={() => removeImage(img.id)}
+                title="Remove stashed image"
+                aria-label="Remove stashed image"
                 style={{ position: 'absolute', top: '2px', right: '2px', background: 'rgba(0,0,0,0.5)', border: 'none', borderRadius: '50%', padding: '2px', cursor: 'pointer', color: '#fff' }}
               >
                 <TrashIcon width={12} height={12} />

@@ -2,15 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import { EyeDropperIcon as EyeDropper, CheckIcon as Check } from '@heroicons/react/24/solid';
 import ColorHistoryGrid from './ColorPicker/ColorHistoryGrid';
 import ColorSwatchesScheme from './ColorPicker/ColorSwatchesScheme';
+import { safeGetJson, safeSetJson } from '../utils/storage';
 
 export default function ColorPicker() {
   const [colors, setColors] = useState(() => {
-    try {
-      const saved = localStorage.getItem('colorPickerHistory');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
+    return safeGetJson('colorPickerHistory', [], Array.isArray);
   });
   const [copiedColor, setCopiedColor] = useState(null);
   const [selectedColor, setSelectedColor] = useState(null);
@@ -22,6 +18,10 @@ export default function ColorPicker() {
   const debounceTimerRef = useRef(null);
 
   useEffect(() => {
+    safeSetJson('colorPickerHistory', colors);
+  }, [colors]);
+
+  useEffect(() => {
     return () => {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
@@ -31,7 +31,6 @@ export default function ColorPicker() {
 
   const saveColors = (newColors) => {
     setColors(newColors);
-    localStorage.setItem('colorPickerHistory', JSON.stringify(newColors));
   };
 
   const handleFallbackColorChange = (e) => {
@@ -45,9 +44,7 @@ export default function ColorPicker() {
       // Add to history
       setColors(prev => {
         if (prev[0] === hex) return prev; // avoid immediate duplicate
-        const newColors = [hex, ...prev.filter(c => c !== hex)];
-        localStorage.setItem('colorPickerHistory', JSON.stringify(newColors));
-        return newColors;
+        return [hex, ...prev.filter(c => c !== hex)];
       });
       setSelectedColor(null);
       // Copy to clipboard

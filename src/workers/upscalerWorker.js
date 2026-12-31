@@ -155,165 +155,169 @@ self.addEventListener('message', async (event) => {
         const bitmap = await createImageBitmap(imageBlob);
         const srcWidth = bitmap.width;
         const srcHeight = bitmap.height;
-
-        const srcCanvas = new OffscreenCanvas(srcWidth, srcHeight);
-        const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
-        srcCtx.drawImage(bitmap, 0, 0);
-        const srcImageData = srcCtx.getImageData(0, 0, srcWidth, srcHeight);
-        const srcPixels = srcImageData.data;
-
-        // Check if source image has any transparency
-        let hasAlpha = false;
-        for (let i = 3; i < srcPixels.length; i += 4) {
-            if (srcPixels[i] < 255) {
-                hasAlpha = true;
-                break;
-            }
-        }
-
-        // Compute overlapping tile grid
-        const xStarts = getTileStarts(srcWidth, TILE_SIZE, TILE_OVERLAP);
-        const yStarts = getTileStarts(srcHeight, TILE_SIZE, TILE_OVERLAP);
-        const totalTiles = xStarts.length * yStarts.length;
-
-        let modelScale = modelConfig.nativeScale;
-        let nativeOutW = srcWidth * modelScale;
-        let nativeOutH = srcHeight * modelScale;
+        let nativeOutW;
+        let nativeOutH;
         let accRGB = null;
         let accW = null;
+        let alphaPixels = null;
 
-        let tileIndex = 0;
-        const startTime = performance.now();
+        try {
+            const srcCanvas = new OffscreenCanvas(srcWidth, srcHeight);
+            const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+            srcCtx.drawImage(bitmap, 0, 0);
+            const srcImageData = srcCtx.getImageData(0, 0, srcWidth, srcHeight);
+            const srcPixels = srcImageData.data;
 
-        for (let yi = 0; yi < yStarts.length; yi++) {
-            const ty = yStarts[yi];
-            const th = Math.min(TILE_SIZE, srcHeight - ty);
-
-            for (let xi = 0; xi < xStarts.length; xi++) {
-                const tx = xStarts[xi];
-                const tw = Math.min(TILE_SIZE, srcWidth - tx);
-                tileIndex++;
-
-                const pct = Math.round(((tileIndex - 1) / totalTiles) * 90) + 5;
-                let etaText = '';
-                if (tileIndex > 1) {
-                    const elapsedSec = (performance.now() - startTime) / 1000;
-                    const avgPerTile = elapsedSec / (tileIndex - 1);
-                    const remainingSec = Math.max(1, Math.round(avgPerTile * (totalTiles - tileIndex + 1)));
-                    etaText = remainingSec >= 60
-                        ? ` (~${Math.floor(remainingSec / 60)}m ${remainingSec % 60}s left)`
-                        : ` (~${remainingSec}s left)`;
+            // Check if source image has any transparency
+            let hasAlpha = false;
+            for (let i = 3; i < srcPixels.length; i += 4) {
+                if (srcPixels[i] < 255) {
+                    hasAlpha = true;
+                    break;
                 }
+            }
 
-                self.postMessage({
-                    jobId,
-                    status: 'processing',
-                    progress: pct,
-                    log: totalTiles > 1
-                        ? `Upscaling tile ${tileIndex} of ${totalTiles}${etaText}...`
-                        : `Enhancing image with ${modelConfig.label}...`
-                });
+            // Compute overlapping tile grid
+            const xStarts = getTileStarts(srcWidth, TILE_SIZE, TILE_OVERLAP);
+            const yStarts = getTileStarts(srcHeight, TILE_SIZE, TILE_OVERLAP);
+            const totalTiles = xStarts.length * yStarts.length;
 
-                // Extract RGB tile buffer
-                const tileRgb = new Uint8Array(tw * th * 3);
-                for (let row = 0; row < th; row++) {
-                    const srcRowOffset = ((ty + row) * srcWidth + tx) * 4;
-                    const dstRowOffset = row * tw * 3;
-                    for (let col = 0; col < tw; col++) {
-                        const sIdx = srcRowOffset + col * 4;
-                        const dIdx = dstRowOffset + col * 3;
-                        const a = srcPixels[sIdx + 3];
-                        if (a === 0) {
-                            tileRgb[dIdx] = 128;
-                            tileRgb[dIdx + 1] = 128;
-                            tileRgb[dIdx + 2] = 128;
-                        } else {
-                            tileRgb[dIdx] = srcPixels[sIdx];
-                            tileRgb[dIdx + 1] = srcPixels[sIdx + 1];
-                            tileRgb[dIdx + 2] = srcPixels[sIdx + 2];
+            let modelScale = modelConfig.nativeScale;
+            nativeOutW = srcWidth * modelScale;
+            nativeOutH = srcHeight * modelScale;
+
+            let tileIndex = 0;
+            const startTime = performance.now();
+
+            for (let yi = 0; yi < yStarts.length; yi++) {
+                const ty = yStarts[yi];
+                const th = Math.min(TILE_SIZE, srcHeight - ty);
+
+                for (let xi = 0; xi < xStarts.length; xi++) {
+                    const tx = xStarts[xi];
+                    const tw = Math.min(TILE_SIZE, srcWidth - tx);
+                    tileIndex++;
+
+                    const pct = Math.round(((tileIndex - 1) / totalTiles) * 90) + 5;
+                    let etaText = '';
+                    if (tileIndex > 1) {
+                        const elapsedSec = (performance.now() - startTime) / 1000;
+                        const avgPerTile = elapsedSec / (tileIndex - 1);
+                        const remainingSec = Math.max(1, Math.round(avgPerTile * (totalTiles - tileIndex + 1)));
+                        etaText = remainingSec >= 60
+                            ? ` (~${Math.floor(remainingSec / 60)}m ${remainingSec % 60}s left)`
+                            : ` (~${remainingSec}s left)`;
+                    }
+
+                    self.postMessage({
+                        jobId,
+                        status: 'processing',
+                        progress: pct,
+                        log: totalTiles > 1
+                            ? `Upscaling tile ${tileIndex} of ${totalTiles}${etaText}...`
+                            : `Enhancing image with ${modelConfig.label}...`
+                    });
+
+                    // Extract RGB tile buffer
+                    const tileRgb = new Uint8Array(tw * th * 3);
+                    for (let row = 0; row < th; row++) {
+                        const srcRowOffset = ((ty + row) * srcWidth + tx) * 4;
+                        const dstRowOffset = row * tw * 3;
+                        for (let col = 0; col < tw; col++) {
+                            const sIdx = srcRowOffset + col * 4;
+                            const dIdx = dstRowOffset + col * 3;
+                            const a = srcPixels[sIdx + 3];
+                            if (a === 0) {
+                                tileRgb[dIdx] = 128;
+                                tileRgb[dIdx + 1] = 128;
+                                tileRgb[dIdx + 2] = 128;
+                            } else {
+                                tileRgb[dIdx] = srcPixels[sIdx];
+                                tileRgb[dIdx + 1] = srcPixels[sIdx + 1];
+                                tileRgb[dIdx + 2] = srcPixels[sIdx + 2];
+                            }
+                        }
+                    }
+
+                    const rawTile = new RawImage(tileRgb, tw, th, 3);
+                    const output = await upscaler(rawTile);
+                    const resultTile = Array.isArray(output) ? output[0] : (output.image || output);
+
+                    // Swin2SR pads inputs not divisible by 8; calculate actual model scale from padded width
+                    const paddedTw = tw + ((8 - (tw % 8)) % 8);
+                    const detectedScale = Math.max(1, Math.round(resultTile.width / paddedTw));
+
+                    if (accRGB === null) {
+                        modelScale = detectedScale;
+                        nativeOutW = srcWidth * modelScale;
+                        nativeOutH = srcHeight * modelScale;
+                        accRGB = new Float32Array(nativeOutW * nativeOutH * 3);
+                        accW = new Float32Array(nativeOutW * nativeOutH);
+                    }
+
+                    const validOutW = tw * modelScale;
+                    const validOutH = th * modelScale;
+                    const outX0 = tx * modelScale;
+                    const outY0 = ty * modelScale;
+                    const overlapScaled = TILE_OVERLAP * modelScale;
+
+                    const wx = buildFeatherWeights(validOutW, overlapScaled, tx > 0, tx + tw < srcWidth);
+                    const wy = buildFeatherWeights(validOutH, overlapScaled, ty > 0, ty + th < srcHeight);
+
+                    const tileData = resultTile.data;
+                    const tileStride = resultTile.width;
+                    const channels = resultTile.channels || 3;
+
+                    for (let oy = 0; oy < validOutH; oy++) {
+                        const weightY = wy[oy];
+                        const dstY = outY0 + oy;
+                        const dstRowBase = dstY * nativeOutW;
+                        const srcRowBase = oy * tileStride;
+
+                        for (let ox = 0; ox < validOutW; ox++) {
+                            const w = weightY * wx[ox];
+                            const dstIdx = dstRowBase + outX0 + ox;
+                            const dstRgbIdx = dstIdx * 3;
+                            const srcIdx = (srcRowBase + ox) * channels;
+
+                            const r = tileData[srcIdx];
+                            const g = channels > 1 ? tileData[srcIdx + 1] : r;
+                            const b = channels > 2 ? tileData[srcIdx + 2] : r;
+
+                            accRGB[dstRgbIdx] += r * w;
+                            accRGB[dstRgbIdx + 1] += g * w;
+                            accRGB[dstRgbIdx + 2] += b * w;
+                            accW[dstIdx] += w;
                         }
                     }
                 }
-
-                const rawTile = new RawImage(tileRgb, tw, th, 3);
-                const output = await upscaler(rawTile);
-                const resultTile = Array.isArray(output) ? output[0] : (output.image || output);
-
-                // Swin2SR pads inputs not divisible by 8; calculate actual model scale from padded width
-                const paddedTw = tw + ((8 - (tw % 8)) % 8);
-                const detectedScale = Math.max(1, Math.round(resultTile.width / paddedTw));
-
-                if (accRGB === null) {
-                    modelScale = detectedScale;
-                    nativeOutW = srcWidth * modelScale;
-                    nativeOutH = srcHeight * modelScale;
-                    accRGB = new Float32Array(nativeOutW * nativeOutH * 3);
-                    accW = new Float32Array(nativeOutW * nativeOutH);
-                }
-
-                const validOutW = tw * modelScale;
-                const validOutH = th * modelScale;
-                const outX0 = tx * modelScale;
-                const outY0 = ty * modelScale;
-                const overlapScaled = TILE_OVERLAP * modelScale;
-
-                const wx = buildFeatherWeights(validOutW, overlapScaled, tx > 0, tx + tw < srcWidth);
-                const wy = buildFeatherWeights(validOutH, overlapScaled, ty > 0, ty + th < srcHeight);
-
-                const tileData = resultTile.data;
-                const tileStride = resultTile.width;
-                const channels = resultTile.channels || 3;
-
-                for (let oy = 0; oy < validOutH; oy++) {
-                    const weightY = wy[oy];
-                    const dstY = outY0 + oy;
-                    const dstRowBase = dstY * nativeOutW;
-                    const srcRowBase = oy * tileStride;
-
-                    for (let ox = 0; ox < validOutW; ox++) {
-                        const w = weightY * wx[ox];
-                        const dstIdx = dstRowBase + outX0 + ox;
-                        const dstRgbIdx = dstIdx * 3;
-                        const srcIdx = (srcRowBase + ox) * channels;
-
-                        const r = tileData[srcIdx];
-                        const g = channels > 1 ? tileData[srcIdx + 1] : r;
-                        const b = channels > 2 ? tileData[srcIdx + 2] : r;
-
-                        accRGB[dstRgbIdx] += r * w;
-                        accRGB[dstRgbIdx + 1] += g * w;
-                        accRGB[dstRgbIdx + 2] += b * w;
-                        accW[dstIdx] += w;
-                    }
-                }
             }
-        }
 
-        self.postMessage({
-            jobId,
-            status: 'processing',
-            progress: 96,
-            log: 'Blending tiles and encoding HD PNG...'
-        });
+            self.postMessage({
+                jobId,
+                status: 'processing',
+                progress: 96,
+                log: 'Blending tiles and encoding HD PNG...'
+            });
+
+            // If original image had transparency, upscale original alpha channel smoothly
+            if (hasAlpha) {
+                const alphaCanvas = new OffscreenCanvas(nativeOutW, nativeOutH);
+                const alphaCtx = alphaCanvas.getContext('2d');
+                alphaCtx.imageSmoothingEnabled = true;
+                alphaCtx.imageSmoothingQuality = 'high';
+                alphaCtx.drawImage(bitmap, 0, 0, nativeOutW, nativeOutH);
+                alphaPixels = alphaCtx.getImageData(0, 0, nativeOutW, nativeOutH).data;
+            }
+        } finally {
+            bitmap.close();
+        }
 
         // Normalize accumulated weighted pixels into native output canvas
         const nativeCanvas = new OffscreenCanvas(nativeOutW, nativeOutH);
         const nativeCtx = nativeCanvas.getContext('2d');
         const outImageData = nativeCtx.createImageData(nativeOutW, nativeOutH);
         const outPixels = outImageData.data;
-
-        // If original image had transparency, upscale original alpha channel smoothly
-        let alphaPixels = null;
-        if (hasAlpha) {
-            const alphaCanvas = new OffscreenCanvas(nativeOutW, nativeOutH);
-            const alphaCtx = alphaCanvas.getContext('2d');
-            alphaCtx.imageSmoothingEnabled = true;
-            alphaCtx.imageSmoothingQuality = 'high';
-            alphaCtx.drawImage(bitmap, 0, 0, nativeOutW, nativeOutH);
-            alphaPixels = alphaCtx.getImageData(0, 0, nativeOutW, nativeOutH).data;
-        }
-
-        bitmap.close();
 
         const totalOutPixels = nativeOutW * nativeOutH;
         for (let i = 0; i < totalOutPixels; i++) {

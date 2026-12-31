@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   XMarkIcon, 
   EyeIcon, 
@@ -14,31 +14,37 @@ export default function AssetPreviewModal({
   onDownload
 }) {
   const [isClosing, setIsClosing] = useState(false);
+  const isClosingRef = useRef(false);
+  const closeTimerRef = useRef(null);
 
-  const handleAnimatedClose = (afterClose) => {
-    if (isClosing) return;
+  const handleAnimatedClose = useCallback((afterClose) => {
+    if (isClosingRef.current) return;
+    isClosingRef.current = true;
     setIsClosing(true);
-    setTimeout(() => {
+    closeTimerRef.current = setTimeout(() => {
+      isClosingRef.current = false;
       setIsClosing(false);
       onClose();
       if (typeof afterClose === 'function') afterClose();
     }, 150);
-  };
+  }, [onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!asset) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        setIsClosing(true);
-        setTimeout(() => {
-          setIsClosing(false);
-          onClose();
-        }, 150);
+        handleAnimatedClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [asset, onClose]);
+  }, [asset, handleAnimatedClose]);
 
   if (!asset) return null;
 
@@ -49,6 +55,9 @@ export default function AssetPreviewModal({
       style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem' }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="asset-preview-modal-title"
         className={`glass-panel ${isClosing ? 'animate-pop-out' : 'animate-pop-in'}`}
         onClick={(e) => e.stopPropagation()}
         style={{ width: '100%', maxWidth: '700px', padding: '1.5rem', position: 'relative', display: 'flex', flexDirection: 'column', gap: '1rem', background: '#0b0f19', border: '1px solid var(--border-color)', borderRadius: '12px' }}
@@ -56,12 +65,14 @@ export default function AssetPreviewModal({
         <button 
           type="button"
           onClick={() => handleAnimatedClose()}
+          title="Close preview"
+          aria-label="Close asset preview"
           style={{ position: 'absolute', top: '12px', right: '12px', background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
           <XMarkIcon style={{ width: 20, height: 20 }} />
         </button>
 
-        <h3 style={{ margin: 0, fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <h3 id="asset-preview-modal-title" style={{ margin: 0, fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <EyeIcon style={{ width: 20, height: 20, color: 'var(--accent-color)' }} />
           High-Res Asset Preview: {asset.name}
         </h3>

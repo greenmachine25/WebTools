@@ -47,7 +47,10 @@ export default function BackgroundJobsWidget() {
           style={{ padding: '15px', position: 'relative' }}
         >
           <button 
+            type="button"
             onClick={() => handleDismiss(job.id)}
+            title="Dismiss job"
+            aria-label={`Dismiss ${job.title}`}
             style={{ position: 'absolute', top: '10px', right: '10px', background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}
           >
             <XMarkIcon style={{ width: 16, height: 16 }} />
@@ -111,7 +114,7 @@ export default function BackgroundJobsWidget() {
 
           {job.status === 'success' && (
             <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-              <button className="btn btn-primary" onClick={() => handleDownload(job)} style={{ flex: 1, padding: '0.5rem', fontSize: '0.8rem' }}>
+              <button type="button" className="btn btn-primary" onClick={() => handleDownload(job)} style={{ flex: 1, padding: '0.5rem', fontSize: '0.8rem' }}>
                 <ArrowDownTrayIcon style={{ width: 14, height: 14, marginRight: '4px', display: 'inline' }} /> Download
               </button>
             </div>

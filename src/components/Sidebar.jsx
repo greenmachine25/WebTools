@@ -14,17 +14,19 @@ import {
 import SidebarClock from './SidebarClock';
 import { useState, useEffect, useRef } from 'react';
 import { FEATURE_CATEGORIES } from '../config/navigation';
+import { safeGetStorage, safeSetStorage } from '../utils/storage';
 import './Sidebar.css';
 
 export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, showDiagnostics, onToggleDiagnostics }) {
   const [isShaking, setIsShaking] = useState(false);
-  const [theme, setTheme] = useState(() => localStorage.getItem('webtools-theme') || 'dark');
+  const [theme, setTheme] = useState(() => safeGetStorage('webtools-theme', 'dark'));
   const navRef = useRef(null);
+  const shakeTimerRef = useRef(null);
   const [canScrollDown, setCanScrollDown] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('webtools-theme', theme);
+    safeSetStorage('webtools-theme', theme);
   }, [theme]);
 
   useEffect(() => {
@@ -34,6 +36,17 @@ export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, 
     window.addEventListener('webtools-theme-change', handleExternalThemeChange);
     return () => window.removeEventListener('webtools-theme-change', handleExternalThemeChange);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const checkScroll = () => {
     if (navRef.current) {
@@ -52,10 +65,14 @@ export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, 
   useEffect(() => {
     const handleError = () => {
       setIsShaking(true);
-      setTimeout(() => setIsShaking(false), 600);
+      if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+      shakeTimerRef.current = setTimeout(() => setIsShaking(false), 600);
     };
     window.addEventListener('paste-error', handleError);
-    return () => window.removeEventListener('paste-error', handleError);
+    return () => {
+      window.removeEventListener('paste-error', handleError);
+      if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+    };
   }, []);
 
   return (
@@ -75,15 +92,15 @@ export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, 
           }}
         />
       )}
-      <aside className={`sidebar glass-panel ${isOpen ? 'open' : ''}`}>
+      <aside className={`sidebar glass-panel ${isOpen ? 'open' : ''}`} aria-label="Tool navigation">
         {/* Tactile Grab Handle for Mobile App Drawer */}
-        <div className="mobile-drawer-handle" onClick={onClose} />
+        <div className="mobile-drawer-handle" onClick={onClose} aria-hidden="true" />
 
         <div className="sidebar-header">
           <div className="logo-container" style={{ alignItems: 'center' }}>
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="WebTools Logo" width="28" height="28" style={{ marginLeft: '6px', marginRight: '-2px' }} />
             <h2>Web<span className="text-gradient">Tools</span></h2>
-            <span className="version">v3.34</span>
+            <span className="version">v3.35</span>
           </div>
 
           <button 
@@ -91,6 +108,7 @@ export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, 
             className="mobile-drawer-close-btn"
             onClick={onClose}
             title="Close App Drawer"
+            aria-label="Close navigation menu"
           >
             <XMarkIcon style={{ width: 20, height: 20 }} />
           </button>
@@ -113,9 +131,9 @@ export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, 
         </div>
 
         <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-          <nav className="sidebar-nav" ref={navRef} onScroll={checkScroll}>
-            {FEATURE_CATEGORIES.map((category, idx) => (
-              <div key={idx} className="nav-category">
+          <nav className="sidebar-nav" ref={navRef} onScroll={checkScroll} aria-label="Tools">
+            {FEATURE_CATEGORIES.map((category) => (
+              <div key={category.title} className="nav-category">
                 {category.title !== 'General' && (
                   <h4 className="nav-category-title">{category.title}</h4>
                 )}
@@ -138,7 +156,7 @@ export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, 
             ))}
           </nav>
           {canScrollDown && (
-            <div style={{
+            <div aria-hidden="true" style={{
               position: 'absolute',
               bottom: 0,
               left: 0,
@@ -164,31 +182,39 @@ export default function Sidebar({ isOpen, onClose, onManualPaste, onClockClick, 
               className="btn"
               style={{ padding: '0.25rem 0.5rem', flexShrink: 0, border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               title="Home"
+              aria-label="Home"
               onClick={onClose}
             >
               <HomeIcon style={{ width: 20, height: 20 }} />
             </NavLink>
             <button 
+              type="button"
               onClick={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')}
               className="btn"
               style={{ padding: '0.25rem 0.5rem', flexShrink: 0, border: '1px solid var(--border-color)' }}
               title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+              aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
             >
               {theme === 'dark' ? <SunIcon style={{ width: 20, height: 20 }} /> : <MoonIcon style={{ width: 20, height: 20 }} />}
             </button>
             <button 
+              type="button"
               onClick={onToggleDiagnostics}
               className={`btn ${showDiagnostics ? 'btn-primary' : ''}`}
               style={{ padding: '0.25rem 0.5rem', flexShrink: 0, border: '1px solid var(--border-color)' }}
               title="Toggle Diagnostics Overlay"
+              aria-label="Toggle Diagnostics Overlay"
+              aria-pressed={showDiagnostics}
             >
               <ChartBarIcon style={{ width: 20, height: 20 }} />
             </button>
             <button 
+              type="button"
               onClick={onManualPaste}
               className={`btn ${isShaking ? 'shake-error' : ''}`}
               style={{ padding: '0.25rem 0.5rem', flexShrink: 0, border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               title="Click to paste your clipboard and convert to PNG"
+              aria-label="Paste image from clipboard"
             >
               <ClipboardDocumentIcon style={{ width: 20, height: 20 }} />
             </button>

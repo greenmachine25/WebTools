@@ -32,6 +32,12 @@ export default function LottieInteractivePlayer({
   const frameRate = animationData?.fr || 30;
   const durationSec = (totalFrames / frameRate).toFixed(1);
 
+  const speedRef = useRef(speed);
+  useEffect(() => {
+    speedRef.current = speed;
+    animRef.current?.setSpeed(speed);
+  }, [speed]);
+
   // Initialize and mount Lottie player
   useEffect(() => {
     if (!animationData || !containerRef.current) return;
@@ -49,7 +55,7 @@ export default function LottieInteractivePlayer({
       });
 
       animRef.current = anim;
-      anim.setSpeed(speed);
+      anim.setSpeed(speedRef.current);
 
       const onEnterFrame = (e) => {
         setCurrentFrame(Math.round(e.currentTime));
@@ -70,7 +76,7 @@ export default function LottieInteractivePlayer({
     } catch (err) {
       console.error("Lottie load error:", err);
     }
-  }, [animationData, initialAutoplay, initialLoop, speed]);
+  }, [animationData, initialAutoplay, initialLoop]);
 
   const togglePlay = () => {
     if (!animRef.current) return;

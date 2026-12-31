@@ -1,4 +1,5 @@
 import { get, set } from 'idb-keyval';
+import { safeGetStorage, safeSetStorage } from './storage';
 
 const HISTORY_KEY = 'webtools-file-history';
 const HISTORY_SEEDED_KEY = 'webtools-file-history-seeded-v1';
@@ -85,6 +86,9 @@ export function inferCategoryLabel(filename = '', mimeType = '', options = {}) {
   if (hash.includes('/asset-extractor') || lowerName.startsWith('extracted_website_assets')) {
     return 'Extracted Website Asset';
   }
+  if (hash.includes('/mobile-screenshots') || lowerName.startsWith('mobile-screenshot-')) {
+    return 'Mobile Screenshot (FHD)';
+  }
   if (hash.includes('/json-saver') || hash.includes('/wordpad') || hash.includes('/text-studio')) {
     const ext = lowerName.includes('.') ? lowerName.split('.').pop().toUpperCase() : 'TXT';
     return `Text Editor Export (.${ext})`;
@@ -129,6 +133,35 @@ function notifyHistoryUpdated() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('webtools-history-updated'));
   }
+}
+
+export const MAX_HISTORY_ITEMS = 150;
+export const MAX_HISTORY_BYTES = 250 * 1024 * 1024; // 250 MB
+
+/**
+ * Enforces item-count and total-byte retention limits on a newest-first history list.
+ * Always retains at least the newest item (index 0) even if it alone exceeds maxBytes.
+ * @param {Array} items
+ * @param {number} [maxItems]
+ * @param {number} [maxBytes]
+ * @returns {Array}
+ */
+export function pruneHistoryItems(items, maxItems = MAX_HISTORY_ITEMS, maxBytes = MAX_HISTORY_BYTES) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const kept = [];
+  let totalBytes = 0;
+
+  for (const item of items) {
+    if (kept.length >= maxItems) break;
+    const itemBytes = Math.max(0, Number(item?.size) || item?.blob?.size || 0);
+    if (kept.length > 0 && totalBytes + itemBytes > maxBytes) {
+      continue;
+    }
+    kept.push(item);
+    totalBytes += itemBytes;
+  }
+
+  return kept;
 }
 
 /**
@@ -188,8 +221,18 @@ export function saveToHistory(blob, filename = 'download', options = {}) {
         return null;
       }
 
-      const updated = [entry, ...list];
-      await set(HISTORY_KEY, updated);
+      const updated = pruneHistoryItems([entry, ...list]);
+      try {
+        await set(HISTORY_KEY, updated);
+      } catch (storageErr) {
+        // Retry once with aggressive trimming if IndexedDB hits disk quota
+        if (storageErr?.name === 'QuotaExceededError' && updated.length > 1) {
+          const trimmed = pruneHistoryItems(updated, Math.max(1, Math.floor(updated.length / 2)), Math.floor(MAX_HISTORY_BYTES / 4));
+          await set(HISTORY_KEY, trimmed);
+        } else {
+          throw storageErr;
+        }
+      }
       notifyHistoryUpdated();
       return entry;
     } catch (err) {
@@ -213,9 +256,9 @@ export async function getHistoryItems() {
     if (!Array.isArray(items)) items = [];
 
     // Seed once from existing stash / workspaces if any exist in cache
-    const alreadySeeded = localStorage.getItem(HISTORY_SEEDED_KEY);
+    const alreadySeeded = safeGetStorage(HISTORY_SEEDED_KEY);
     if (!alreadySeeded) {
-      localStorage.setItem(HISTORY_SEEDED_KEY, 'true');
+      safeSetStorage(HISTORY_SEEDED_KEY, 'true');
       let addedAny = false;
 
       try {
